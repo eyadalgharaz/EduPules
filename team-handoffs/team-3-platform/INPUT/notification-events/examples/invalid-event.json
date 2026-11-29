@@ -1,0 +1,15 @@
+{
+  "_comment": "INVALID on purpose: wrong producer + missing required data.student_id. Used by tests; must be dead-lettered.",
+  "event_id": "00000000-0000-4000-8000-000000009999",
+  "event_type": "academic.grade.published",
+  "event_version": 1,
+  "occurred_at": "2026-11-01T12:00:00Z",
+  "producer": "team-2-ai",
+  "subject": {
+    "type": "student",
+    "id": "00000000-0000-4000-8000-000000000101"
+  },
+  "data": {
+    "section_id": "00000000-0000-4000-8000-000000000601"
+  }
+}

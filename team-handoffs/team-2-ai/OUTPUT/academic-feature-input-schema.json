@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/academic-feature-input-schema.json",
+  "title": "AcademicFeatureSource",
+  "description": "The academic facts Team 2 needs per student to build ML features. Produced by Team 1 (GET /api/v1/academic/feature-sources/{student_id} and batch, or AcademicReadService.get_feature_source()). Team 2 derives features from this; it never reads academic tables directly. Values are FACTS, not features: no normalisation, no risk logic.",
+  "x-contract": {
+    "name": "academic-feature-input",
+    "version": "1.0.0",
+    "owner": "team-2-ai (defines what it needs) — provider: team-1-academic",
+    "provider": "team-1-academic",
+    "consumers": ["team-2-ai"],
+    "http": {
+      "single": "GET /api/v1/academic/feature-sources/{student_id}?as_of=<date>",
+      "batch": "POST /api/v1/academic/feature-sources:batchGet {student_ids:[...], as_of} → {items:[AcademicFeatureSource], missing:[ids]}",
+      "changed_since": "GET /api/v1/academic/feature-sources?changed_since=<ts>&page=…  (incremental refresh)"
+    },
+    "permission": "ai.predictions.run (service principal 'svc-ai')",
+    "freshness": "as_of reflects the newest published grade/attendance included; Team 2 recomputes on academic.grade.published / academic.attendance.threshold_crossed / academic.enrollment.changed events.",
+    "missing_data": "Unknown values are null — never 0. A student with no records yet still returns a document with empty arrays."
+  },
+  "type": "object",
+  "required": ["student", "as_of", "cumulative", "current_semester", "terms", "attendance", "assessments"],
+  "additionalProperties": false,
+  "properties": {
+    "student": {
+      "type": "object",
+      "required": ["id", "program_id", "level", "status", "admission_term"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "program_id": { "type": ["string", "null"], "format": "uuid" },
+        "department_id": { "type": ["string", "null"], "format": "uuid" },
+        "level": { "type": ["integer", "null"], "minimum": 1, "maximum": 8, "description": "study year" },
+        "status": { "type": "string", "enum": ["active", "probation", "suspended", "on_leave", "graduated", "withdrawn"] },
+        "admission_term": { "type": ["string", "null"], "examples": ["2024-FALL"] },
+        "is_scholarship": { "type": ["boolean", "null"] }
+      }
+    },
+    "as_of": { "type": "string", "format": "date-time" },
+    "regulation_id": { "type": ["string", "null"], "description": "academic regulation governing the student (grading scale / limits)" },
+    "cumulative": {
+      "type": "object",
+      "required": ["cgpa", "earned_credits", "attempted_credits", "required_credits"],
+      "additionalProperties": false,
+      "properties": {
+        "cgpa": { "type": ["number", "null"], "minimum": 0 },
+        "gpa_scale": { "type": "number", "default": 4.0 },
+        "earned_credits": { "type": "number", "minimum": 0 },
+        "attempted_credits": { "type": "number", "minimum": 0 },
+        "required_credits": { "type": ["number", "null"] },
+        "failed_courses_count": { "type": "integer", "minimum": 0 },
+        "repeated_courses_count": { "type": "integer", "minimum": 0 },
+        "academic_standing": { "type": ["string", "null"], "enum": ["good", "warning", "probation", "dismissal", null] }
+      }
+    },
+    "current_semester": {
+      "type": ["object", "null"],
+      "required": ["semester_id", "enrolled_credits", "sections"],
+      "additionalProperties": false,
+      "properties": {
+        "semester_id": { "type": "string" },
+        "semester_code": { "type": "string" },
+        "week_of_term": { "type": ["integer", "null"] },
+        "enrolled_credits": { "type": "number" },
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["section_id", "course_code", "credits", "current_score"],
+            "additionalProperties": false,
+            "properties": {
+              "section_id": { "type": "string" },
+              "course_id": { "type": "string" },
+              "course_code": { "type": "string" },
+              "credits": { "type": "number" },
+              "current_score": { "type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "weighted % of graded components so far" },
+              "graded_weight": { "type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "% of total course weight already graded" },
+              "is_repeat": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "terms": {
+      "type": "array",
+      "description": "Completed terms, chronological",
+      "items": {
+        "type": "object",
+        "required": ["semester_code", "gpa", "credits_attempted", "credits_earned"],
+        "additionalProperties": false,
+        "properties": {
+          "semester_code": { "type": "string" },
+          "gpa": { "type": ["number", "null"] },
+          "credits_attempted": { "type": "number" },
+          "credits_earned": { "type": "number" },
+          "failed_count": { "type": "integer" }
+        }
+      }
+    },
+    "attendance": {
+      "type": "object",
+      "required": ["sessions_total", "sessions_attended"],
+      "additionalProperties": false,
+      "properties": {
+        "window_days": { "type": "integer", "default": 120 },
+        "sessions_total": { "type": "integer", "minimum": 0 },
+        "sessions_attended": { "type": "integer", "minimum": 0, "description": "present + late" },
+        "sessions_late": { "type": "integer", "minimum": 0 },
+        "sessions_excused": { "type": "integer", "minimum": 0 },
+        "consecutive_absences": { "type": "integer", "minimum": 0 },
+        "weekly_rates": { "type": "array", "items": { "type": "object", "required": ["week_start", "rate"], "properties": { "week_start": { "type": "string", "format": "date" }, "rate": { "type": ["number", "null"] } } } }
+      }
+    },
+    "assessments": {
+      "type": "object",
+      "required": ["due_count", "submitted_count", "late_count"],
+      "additionalProperties": false,
+      "properties": {
+        "due_count": { "type": "integer", "minimum": 0 },
+        "submitted_count": { "type": "integer", "minimum": 0 },
+        "late_count": { "type": "integer", "minimum": 0 },
+        "quiz_average": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "recent_scores": { "type": "array", "items": { "type": "object", "required": ["graded_at", "score_pct"], "properties": { "graded_at": { "type": "string", "format": "date-time" }, "score_pct": { "type": "number" }, "type": { "type": "string" } } } }
+      }
+    },
+    "engagement": {
+      "type": ["object", "null"],
+      "description": "Optional — LMS activity. Owned by Team 2 (ai.engagement_events); included here only when Team 1 exposes LMS data it already holds.",
+      "properties": {
+        "logins_per_week": { "type": ["number", "null"] },
+        "minutes_per_week": { "type": ["number", "null"] }
+      }
+    }
+  }
+}

@@ -4,7 +4,8 @@
 -- File        : 001_schema.sql
 -- Description : Complete unified database schema
 --               Compatible with FastAPI (SQLAlchemy) + Laravel
--- Run order   : 1 of 3  →  001_schema.sql → 002_seed.sql → 003_views.sql
+-- Run order   : 001_schema.sql → 003_views.sql  (production: via Alembic baseline)
+--               Development data lives in database/dev-seeds/ and is opt-in only.
 -- Author      : EduGuard AI Platform
 -- ============================================================
 

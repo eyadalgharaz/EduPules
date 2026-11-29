@@ -1,62 +1,49 @@
 // src/pages/professor/ProfessorCommunication.tsx
 // NEW: Internal messaging inbox, announcements board, discussion forums, automated alerts
 import { useState } from 'react';
+import { useContext, createContext } from 'react';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+import { apiFetch } from '../../lib/api';
+import { persist, toastClass, toastText } from '../../lib/contractAction';
 import {
-  MessageSquare, Bell, Users, Send, Search, Plus, ChevronRight,
+  MessageSquare, Bell,  Send, Search,  
   AlertTriangle, Paperclip, CheckCircle, Megaphone, MessagesSquare,
-  BookOpen, Star, MoreHorizontal,
-} from 'lucide-react';
+    MoreHorizontal } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 // ─── Mock Data ─────────────────────────────────────────────────────────────────
-const inbox = [
-  { id: 'm1', from: 'Ahmed Hassan', course: 'CS301', subject: 'Question about assignment deadline', preview: 'Professor, I was wondering if the deadline for the algorithm analysis report could be extended...', time: '10 min ago', read: false, avatar: 'A' },
-  { id: 'm2', from: 'Fatima Ali', course: 'CS301', subject: 'Midterm clarification', preview: 'Could you clarify what topics will be covered in the midterm exam? Specifically regarding graph algorithms...', time: '1 hr ago', read: false, avatar: 'F' },
-  { id: 'm3', from: 'Mohamed Ibrahim', course: 'MATH201', subject: 'Office hours request', preview: 'I would like to schedule an office hours meeting to go over my last quiz results...', time: '3 hr ago', read: true, avatar: 'M' },
-  { id: 'm4', from: 'Sara Mahmoud', course: 'CS301', subject: 'Code submission issue', preview: 'I am having trouble submitting my code for the graph implementation project. The file upload...', time: '1 day ago', read: true, avatar: 'S' },
-  { id: 'm5', from: 'Omar Khalid', course: 'BIO301', subject: 'Lab report format', preview: 'Dear Professor, I need clarification on the format required for the molecular biology lab report...', time: '2 days ago', read: true, avatar: 'O' },
-  { id: 'm6', from: 'Nour Adel', course: 'CS301', subject: 'Re: DP homework solution', preview: 'Thank you for your feedback on my dynamic programming solutions. I have revised the approach...', time: '3 days ago', read: true, avatar: 'N' },
-];
 
-const forumPosts = [
-  {
-    id: 'f1', course: 'CS301 – Advanced Algorithms', title: 'How to approach Knapsack problem?',
-    author: 'Youssef Samir', time: '2 hr ago', replies: 5, solved: false,
-    preview: 'I understand the concept but I am confused about the recursive vs iterative approach...',
-  },
-  {
-    id: 'f2', course: 'CS301 – Advanced Algorithms', title: 'BFS vs DFS — when to use which?',
-    author: 'Layla Mostafa', time: '5 hr ago', replies: 8, solved: true,
-    preview: 'After the lecture I am still not sure which algorithm to use in which situation...',
-  },
-  {
-    id: 'f3', course: 'MATH201 – Linear Algebra', title: 'Eigenvalues interpretation in real life?',
-    author: 'Karim Nasser', time: '1 day ago', replies: 3, solved: false,
-    preview: 'Can anyone explain the practical applications of eigenvalues beyond what was covered?',
-  },
-  {
-    id: 'f4', course: 'CS301 – Advanced Algorithms', title: 'Dijkstra implementation — am I correct?',
-    author: 'Hana Sayed', time: '2 days ago', replies: 12, solved: true,
-    preview: 'I have implemented Dijkstra using a min-heap. Can you verify if my approach is optimal?',
-  },
-];
+
+
 
 const alertTemplates = [
-  { id: 'a1', type: 'absence', label: '25% Absence Warning', color: 'text-red-600 bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800', icon: AlertTriangle, count: 2 },
-  { id: 'a2', type: 'grade', label: 'Low Grade Alert (<60%)', color: 'text-orange-600 bg-orange-50 dark:bg-orange-900/10 border-orange-200 dark:border-orange-800', icon: AlertTriangle, count: 3 },
-  { id: 'a3', type: 'exam', label: 'Upcoming Exam Reminder', color: 'text-blue-600 bg-blue-50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800', icon: Bell, count: 32 },
-  { id: 'a4', type: 'assignment', label: 'Assignment Due Reminder', color: 'text-amber-600 bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800', icon: Bell, count: 28 },
+  { id: 'a1', type: 'absence', label: '25% Absence Warning', color: 'text-red-600 bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-800', icon: AlertTriangle },
+  { id: 'a2', type: 'grade', label: 'Low Grade Alert (<60%)', color: 'text-orange-600 bg-orange-50 dark:bg-orange-900/10 border-orange-200 dark:border-orange-800', icon: AlertTriangle },
+  { id: 'a3', type: 'exam', label: 'Upcoming Exam Reminder', color: 'text-blue-600 bg-blue-50 dark:bg-blue-900/10 border-blue-200 dark:border-blue-800', icon: Bell },
+  { id: 'a4', type: 'assignment', label: 'Assignment Due Reminder', color: 'text-amber-600 bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800', icon: Bell },
 ];
+
+// ─── Data: Team 3 · Communication ───────────────────────────────────────────────
+//   inbox   GET /api/v1/messages/threads?view=inbox
+//   forum   GET /api/v1/messages/forum?scope=my-courses
+//   alerts  GET /api/v1/notifications/alert-audiences  (recipient counts per alert type)
+// Previously hardcoded inbox/forum arrays and fixed recipient counts.
+interface InboxItem { id: string; from: string; course: string; subject: string; preview: string; time: string; read: boolean; avatar: string }
+interface ForumItem { id: string; course: string; title: string; author: string; time: string; replies: number; solved: boolean; preview: string }
+const CommData = createContext<{ inbox: InboxItem[]; forumPosts: ForumItem[]; audience: Record<string, number> }>({ inbox: [], forumPosts: [], audience: {} });
+const useComm = () => useContext(CommData);
 
 // ─── Inbox Tab ─────────────────────────────────────────────────────────────────
 function InboxTab() {
-  const [selectedMsg, setSelectedMsg] = useState(inbox[0]);
+  const { inbox } = useComm();
+  const [selectedMsg, setSelectedMsg] = useState<InboxItem | undefined>(inbox[0]);
   const [reply, setReply] = useState('');
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
   const [msgs, setMsgs] = useState(inbox);
 
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const filtered = msgs.filter(m =>
     m.from.toLowerCase().includes(search.toLowerCase()) ||
@@ -64,16 +51,22 @@ function InboxTab() {
   );
 
   const handleSend = () => {
-    if (!reply.trim()) return;
-    showMsg(`Reply sent to ${selectedMsg.from}`);
-    setReply('');
-    setMsgs(prev => prev.map(m => m.id === selectedMsg.id ? { ...m, read: true } : m));
+    if (!reply.trim() || !selectedMsg) return;
+    const target = selectedMsg;
+    const text = reply;
+    void persist(showMsg, `Reply sent to ${target.from}`, 'POST', `/messages/threads/${target.id}`, { body: text }).then(ok => {
+      if (!ok) return;
+      setReply('');
+      setMsgs(prev => prev.map(m => m.id === target.id ? { ...m, read: true } : m));
+    });
   };
+
+  if (!selectedMsg) return <p className="text-sm text-neutral-500 text-center py-10">Your inbox is empty.</p>;
 
   return (
     <div className="flex gap-4 h-[600px]">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm">✓ {toast}</div>
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm max-w-md`}>{toastText(toast)}</div>
       )}
 
       {/* Message list */}
@@ -167,19 +160,20 @@ function InboxTab() {
 
 // ─── Forum Tab ─────────────────────────────────────────────────────────────────
 function ForumTab() {
+  const { forumPosts } = useComm();
   const [selectedCourse, setSelectedCourse] = useState('all');
   const [replyId, setReplyId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [toast, setToast] = useState<string | null>(null);
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
-  const courses = ['all', 'CS301 – Advanced Algorithms', 'MATH201 – Linear Algebra', 'BIO301 – Molecular Biology'];
+  const courses = ['all', ...Array.from(new Set(forumPosts.map(p => p.course)))];
   const filtered = selectedCourse === 'all' ? forumPosts : forumPosts.filter(p => p.course === selectedCourse);
 
   return (
     <div className="space-y-4">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm">✓ {toast}</div>
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm max-w-md`}>{toastText(toast)}</div>
       )}
 
       <div className="flex items-center gap-2 flex-wrap">
@@ -232,7 +226,7 @@ function ForumTab() {
                 </button>
                 {!post.solved && (
                   <button
-                    onClick={() => showMsg('Post marked as answered')}
+                    onClick={() => void persist(showMsg, 'Post marked as answered', 'PATCH', `/messages/forum/${post.id}`, { solved: true })}
                     className="text-xs font-medium text-emerald-600 hover:text-emerald-700 transition-colors"
                   >
                     Mark as Answered
@@ -252,7 +246,7 @@ function ForumTab() {
                 <div className="flex justify-end gap-2 mt-2">
                   <button onClick={() => setReplyId(null)} className="px-3 py-1.5 text-sm text-neutral-500 hover:text-neutral-700">Cancel</button>
                   <button
-                    onClick={() => { showMsg('Reply posted'); setReplyId(null); setReplyText(''); }}
+                    onClick={() => void persist(showMsg, 'Reply posted', 'POST', `/messages/forum/${post.id}/replies`, { body: replyText }).then(ok => { if (ok) { setReplyId(null); setReplyText(''); } })}
                     className="flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors"
                   >
                     <Send className="w-3 h-3" /> Post Reply
@@ -269,16 +263,18 @@ function ForumTab() {
 
 // ─── Alerts Tab ────────────────────────────────────────────────────────────────
 function AlertsTab() {
+  const { audience, inbox, forumPosts } = useComm();
+  const courseOptions = [...Array.from(new Set([...inbox.map(m => m.course), ...forumPosts.map(p => p.course)])), 'All Courses'];
   const [toast, setToast] = useState<string | null>(null);
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
   const [customMsg, setCustomMsg] = useState('');
   const [customTitle, setCustomTitle] = useState('');
-  const [targetCourse, setTargetCourse] = useState('CS301');
+  const [targetCourse, setTargetCourse] = useState('All Courses');
 
   return (
     <div className="space-y-5">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm">✓ {toast}</div>
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm max-w-md`}>{toastText(toast)}</div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -291,11 +287,11 @@ function AlertsTab() {
                   <Icon className="w-5 h-5 shrink-0 mt-0.5" />
                   <div>
                     <p className="text-sm font-semibold">{a.label}</p>
-                    <p className="text-xs opacity-70 mt-0.5">{a.count} students will receive this</p>
+                    <p className="text-xs opacity-70 mt-0.5">{audience[a.type] ?? '—'} students will receive this</p>
                   </div>
                 </div>
                 <button
-                  onClick={() => showMsg(`${a.label} sent to ${a.count} students`)}
+                  onClick={() => void persist(showMsg, `${a.label} sent to ${audience[a.type] ?? 0} students`, 'POST', '/notifications/alerts', { type: a.type })}
                   className="px-3 py-1 rounded-lg bg-white/80 dark:bg-neutral-900/50 text-xs font-medium hover:bg-white dark:hover:bg-neutral-900 transition-colors"
                 >
                   Send Now
@@ -316,7 +312,7 @@ function AlertsTab() {
             onChange={e => setTargetCourse(e.target.value)}
             className="w-full px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-sm text-neutral-900 dark:text-white focus:outline-none"
           >
-            {['CS301 – Advanced Algorithms', 'MATH201 – Linear Algebra', 'All Courses'].map(c => (
+            {courseOptions.map(c => (
               <option key={c}>{c}</option>
             ))}
           </select>
@@ -341,7 +337,7 @@ function AlertsTab() {
           />
         </div>
         <button
-          onClick={() => { if (customTitle && customMsg) { showMsg('Custom alert sent to all students in ' + targetCourse); setCustomTitle(''); setCustomMsg(''); } }}
+          onClick={() => { if (customTitle && customMsg) { void persist(showMsg, 'Custom alert sent to all students in ' + targetCourse, 'POST', '/notifications', { recipient: { role: 'student', context: { course: targetCourse } }, title: customTitle, message: customMsg, category: 'course.custom_alert' }).then(ok => { if (ok) { setCustomTitle(''); setCustomMsg(''); } }); } }}
           className="w-full py-2.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
         >
           <Megaphone className="w-4 h-4" /> Send Alert
@@ -354,7 +350,8 @@ function AlertsTab() {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 type Tab = 'inbox' | 'forum' | 'alerts';
 
-export function ProfessorCommunication() {
+function ProfessorCommunicationView() {
+  const { inbox } = useComm();
   const [tab, setTab] = useState<Tab>('inbox');
   const unread = inbox.filter(m => !m.read).length;
 
@@ -398,5 +395,22 @@ export function ProfessorCommunication() {
       {tab === 'forum' && <ForumTab />}
       {tab === 'alerts' && <AlertsTab />}
     </div>
+  );
+}
+
+
+export function ProfessorCommunication() {
+  const inbox = useResource(() => apiFetch<InboxItem[]>('/messages/threads?view=inbox'), []);
+  const forumPosts = useResource(() => apiFetch<ForumItem[]>('/messages/forum?scope=my-courses'), []);
+  const audience = useResource(() => apiFetch<Record<string, number>>('/notifications/alert-audiences'), [], { isEmpty: () => false });
+  const page = combineResources({ inbox, forumPosts, audience });
+  return (
+    <PageResource resource={page} title="Communication" subtitle="Inbox, forums and automated alerts" renderEmpty>
+      {d => (
+        <CommData.Provider value={d as { inbox: InboxItem[]; forumPosts: ForumItem[]; audience: Record<string, number> }}>
+          <ProfessorCommunicationView />
+        </CommData.Provider>
+      )}
+    </PageResource>
   );
 }

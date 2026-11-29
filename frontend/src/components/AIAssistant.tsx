@@ -5,6 +5,8 @@
 
 import { useState } from 'react';
 import { Brain, Send, X, Sparkles } from 'lucide-react';
+import { apiFetch } from '../lib/api';
+import { failureText } from '../lib/contractAction';
 
 const starterMessages = [
   {
@@ -13,30 +15,17 @@ const starterMessages = [
   },
 ];
 
-function getAIResponse(message: string) {
-  const text = message.toLowerCase();
-
-  if (text.includes('critical') || text.includes('risk')) {
-    return 'The highest critical-risk students are Layla Ibrahim and Mohamed Tarek. Both need immediate advisor intervention, tutoring, and weekly attendance monitoring.';
+// Answers come from Team 2 (POST /api/v1/ai/assistant/messages). The previous
+// keyword matcher returned invented facts about named students and departments.
+async function getAIResponse(message: string): Promise<string> {
+  try {
+    const r = await apiFetch<{ reply: string }>('/ai/assistant/messages', {
+      method: 'POST', body: JSON.stringify({ message }),
+    });
+    return r.reply;
+  } catch (e) {
+    return 'The AI assistant is not available yet. ' + failureText(e).replace('Not saved — ', '');
   }
-
-  if (text.includes('layla')) {
-    return 'Layla Ibrahim is classified as Critical Risk because her GPA is 1.7, attendance is 48%, and she has 3 failed courses. Recommended action: advisor meeting within 24 hours.';
-  }
-
-  if (text.includes('department')) {
-    return 'The departments needing attention are AIS and AIE because their pass rates are lower than the college target. BIO and CE are performing better.';
-  }
-
-  if (text.includes('intervention')) {
-    return 'Recommended intervention: schedule advisor meeting, assign tutoring, monitor attendance weekly, and generate a follow-up report after 7 days.';
-  }
-
-  if (text.includes('report')) {
-    return 'You can generate an AI Academic Report from the Reports page. It includes KPIs, high-risk students, failing courses, and AI recommendations.';
-  }
-
-  return 'EduPulse AI suggests checking risk scores, attendance, GPA trend, failed courses, and department performance before taking action.';
 }
 
 export function AIAssistant() {
@@ -54,13 +43,10 @@ export function AIAssistant() {
     setInput('');
     setTyping(true);
 
-    setTimeout(() => {
-      setMessages(prev => [
-        ...prev,
-        { role: 'ai', text: getAIResponse(userMessage) },
-      ]);
+    void getAIResponse(userMessage).then(reply => {
+      setMessages(prev => [...prev, { role: 'ai', text: reply }]);
       setTyping(false);
-    }, 1200);
+    });
   };
 
   return (

@@ -1,43 +1,39 @@
+// UNROUTED legacy page (advisor features live under /ta/*). DATA: Team 1 GET /me/advisees,
+// Team 2 GET /ai/risk/students?scope=mine, GET /interventions?scope=mine, GET /ai/analytics/caseload-trend.
 import { useState } from 'react';
 import { 
-  Users, Shield, TrendingUp, MessageSquare, Calendar,
-  CheckCircle2, Clock, AlertTriangle, ChevronRight,
-  Plus, Search, Filter
-} from 'lucide-react';
+  Users, Shield, TrendingUp,  Calendar,
+  CheckCircle2, Clock,  
+  Plus, Search } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { StatCard } from '../components/ui/StatCard';
-import { 
-  mockStudents, mockRiskAssessments, mockInterventions,
-  generateTimeSeries
-} from '../lib/mockData';
 import { cn } from '../lib/utils';
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+    XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar
 } from 'recharts';
 
-const improvementData = [
-  { week: 'W1', improved: 2, stable: 8, declined: 3 },
-  { week: 'W2', improved: 3, stable: 7, declined: 3 },
-  { week: 'W3', improved: 5, stable: 6, declined: 2 },
-  { week: 'W4', improved: 4, stable: 7, declined: 2 },
-  { week: 'W5', improved: 6, stable: 5, declined: 2 },
-  { week: 'W6', improved: 7, stable: 5, declined: 1 },
-];
 
-export function AdvisorDashboard() {
+
+import { apiFetch } from '../lib/api';
+import { AIAPI2 } from '../modules/ai/api';
+import type { Student, RiskAssessment, InterventionPlan } from '../types';
+import { useResource, combineResources } from '../lib/useResource';
+import { PageResource } from '../components/ui/ResourceState';
+
+function AdvisorDashboardView({ adviseeList, riskList, planList, improvementData }: { adviseeList: Student[]; riskList: RiskAssessment[]; planList: InterventionPlan[]; improvementData: Array<{ week: string; improved: number; stable: number; declined: number }> }) {
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const assignedStudents = mockStudents.slice(1, 5); // 4 students
-  const myInterventions = mockInterventions;
+  const assignedStudents = adviseeList;
+  const myInterventions = planList;
 
   const filteredInterventions = myInterventions.filter(i => {
     if (filterStatus !== 'all' && i.status !== filterStatus) return false;
-    const student = mockStudents.find(s => s.id === i.student_id);
+    const student = adviseeList.find(s => s.id === i.student_id);
     return student?.name.toLowerCase().includes(searchQuery.toLowerCase());
   });
 
@@ -76,8 +72,8 @@ export function AdvisorDashboard() {
         <Card title="My Students" subtitle="Click to view details" className="lg:col-span-1">
           <div className="space-y-2">
             {assignedStudents.map(student => {
-              const risk = mockRiskAssessments.find(r => r.student_id === student.id);
-              const interventionCount = mockInterventions.filter(i => i.student_id === student.id).length;
+              const risk = riskList.find(r => r.student_id === student.id);
+              const interventionCount = planList.filter(i => i.student_id === student.id).length;
               const isSelected = selectedStudent === student.id;
 
               return (
@@ -164,7 +160,7 @@ export function AdvisorDashboard() {
         >
           <div className="space-y-3">
             {filteredInterventions.map(plan => {
-              const student = mockStudents.find(s => s.id === plan.student_id);
+              const student = adviseeList.find(s => s.id === plan.student_id);
               const completedActions = plan.actions.filter(a => a.completed).length;
               const progress = (completedActions / plan.actions.length) * 100;
 
@@ -263,5 +259,20 @@ export function AdvisorDashboard() {
         </Card>
       </div>
     </div>
+  );
+}
+
+
+export function AdvisorDashboard() {
+  const adviseeList = useResource(() => apiFetch<Student[]>('/me/advisees'), []);
+  const riskList = useResource(() => AIAPI2.risk.forMyStudents(), []);
+  const planList = useResource(() => apiFetch<InterventionPlan[]>('/interventions?scope=mine'), []);
+  const improvementData = useResource(() => apiFetch<Array<{ week: string; improved: number; stable: number; declined: number }>>('/ai/analytics/caseload-trend'), []);
+  const page = combineResources({ adviseeList, riskList, planList, improvementData });
+  return (
+    <PageResource resource={page} title="Advisor Dashboard" subtitle="Your advisees and intervention plans"
+      emptyTitle="No advisees assigned" renderEmpty>
+      {d => <AdvisorDashboardView {...(d as { adviseeList: Student[]; riskList: RiskAssessment[]; planList: InterventionPlan[]; improvementData: Array<{ week: string; improved: number; stable: number; declined: number }> })} />}
+    </PageResource>
   );
 }

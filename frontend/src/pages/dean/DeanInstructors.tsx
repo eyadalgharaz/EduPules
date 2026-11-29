@@ -7,10 +7,9 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import {
-  Search, RefreshCw, AlertTriangle, Loader2, Mail, TrendingUp, Star,
-  HelpCircle, BookOpen, Users, BarChart2, Award, ShieldAlert,
-  CheckCircle, GraduationCap, Activity,
-} from 'lucide-react';
+  Search,  AlertTriangle, Loader2, Mail, TrendingUp, Star,
+  HelpCircle, BookOpen, Users,  Award, ShieldAlert,
+  CheckCircle, GraduationCap, Activity } from 'lucide-react';
 import { AnalyticsExtAPI } from '../../lib/api';
 import { cn } from '../../lib/utils';
 

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { X, Plus, Trash2, ChevronDown, ChevronUp, GripVertical, Save, Send } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import type { QuizQuestion } from '../../lib/professorMockData';
+import type { QuizQuestion } from '../../modules/academic/professorTypes';
 
 interface Props {
   courseId?: string;
@@ -133,7 +133,7 @@ function QuestionEditor({ q, index, onChange, onRemove }: { q: QuizQuestion; ind
             </div>
           )}
 
-          {(q.type === 'short_answer' || q.type === 'essay') && (
+          {q.type === 'short_answer' && (
             <div className="p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-600">
               <p className="text-xs text-neutral-400 italic">Students will type their answer in a text area. Manual grading required.</p>
             </div>

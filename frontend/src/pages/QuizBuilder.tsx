@@ -1,15 +1,21 @@
+// Legacy route /quiz/builder (Team 1 · assessments). Save → POST /assessments (contract);
+// analytics → GET /assessments/analytics?scope=mine (contract). No mock data.
 import { useState } from 'react';
 import { 
-  Plus, Trash2, GripVertical, Clock, Calendar, Shuffle,
-  Settings, Save, Eye, CheckCircle2, XCircle, FileText
+  Plus, Trash2, GripVertical, Clock,  Shuffle,
+  Settings, Save, Eye,   FileText
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
-import { mockQuizzes, mockQuizSubmissions } from '../lib/mockData';
+import { ProgressBar } from '../components/ui/ProgressBar';
+import { ResourceState } from '../components/ui/ResourceState';
+import { useResource } from '../lib/useResource';
+import { apiFetch } from '../lib/api';
+import { persist } from '../lib/contractAction';
 import { cn } from '../lib/utils';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell
+    Cell
 } from 'recharts';
 
 interface Question {
@@ -60,20 +66,21 @@ export function QuizBuilder() {
     }
   };
 
-  // Analytics data
-  const scoreDistribution = [
-    { range: '90-100', count: 2, color: '#10B981' },
-    { range: '80-89', count: 1, color: '#3B82F6' },
-    { range: '70-79', count: 0, color: '#F59E0B' },
-    { range: '60-69', count: 0, color: '#F97316' },
-    { range: '0-59', count: 1, color: '#DC2626' },
-  ];
+  // Analytics data — Team 1 contract GET /assessments/analytics?scope=mine
+  // (previously hardcoded distribution / question stats / mock submissions).
+  const analytics = useResource(() => apiFetch<{
+    score_distribution: Array<{ range: string; count: number }>;
+    question_stats: Array<{ question: string; correct: number; incorrect: number }>;
+    submissions: Array<{ id: string | number; score: number; max_score: number; attempt_number: number; submitted_at: string }>;
+  }>('/assessments/analytics?scope=mine'), [], { enabled: activeTab === 'analytics', isEmpty: () => false });
+  const DIST_COLORS = ['#10B981', '#3B82F6', '#F59E0B', '#F97316', '#DC2626'];
+  const scoreDistribution = (analytics.data?.score_distribution ?? []).map((b, i) => ({ ...b, color: DIST_COLORS[i % DIST_COLORS.length] }));
+  const questionStats = analytics.data?.question_stats ?? [];
+  const submissionsList = analytics.data?.submissions ?? [];
+  const [saveMsg, setSaveMsg] = useState<string | null>(null);
 
-  const questionStats = [
-    { question: 'Q1', correct: 75, incorrect: 25 },
-    { question: 'Q2', correct: 50, incorrect: 50 },
-    { question: 'Q3', correct: 100, incorrect: 0 },
-  ];
+
+
 
   return (
     <div className="space-y-6">
@@ -335,7 +342,12 @@ export function QuizBuilder() {
                 <Eye className="w-4 h-4" />
                 Preview
               </button>
-              <button className="btn-primary flex items-center gap-2">
+              {saveMsg && <span role="status" className={cn('text-xs', saveMsg.startsWith('✗') ? 'text-red-600' : 'text-emerald-600')}>{saveMsg}</span>}
+              <button className="btn-primary flex items-center gap-2"
+                onClick={() => void persist(setSaveMsg, 'Quiz saved', 'POST', '/assessments', {
+                  title: quizTitle, duration_minutes: duration, attempts_limit: attempts,
+                  shuffle_questions: shuffleQuestions, randomize_options: randomizeOptions, questions,
+                })}>
                 <Save className="w-4 h-4" />
                 Save Quiz
               </button>
@@ -345,23 +357,24 @@ export function QuizBuilder() {
       ) : (
         /* Analytics Tab */
         <div className="space-y-6">
+          <ResourceState resource={analytics} compact>{() => null}</ResourceState>
           {/* Quiz Selector */}
           <Card title="Quiz Analytics" subtitle="Performance overview">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div className="p-4 rounded-lg bg-red-50 dark:bg-red-900/10 text-center">
-                <p className="text-2xl font-bold text-red-600">4</p>
+                <p className="text-2xl font-bold text-red-600">{submissionsList.length}</p>
                 <p className="text-xs text-neutral-500">Submissions</p>
               </div>
               <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-900/10 text-center">
-                <p className="text-2xl font-bold text-blue-600">75%</p>
+                <p className="text-2xl font-bold text-blue-600">{submissionsList.length ? `${Math.round(submissionsList.reduce((a, x) => a + (x.score / x.max_score) * 100, 0) / submissionsList.length)}%` : '—'}</p>
                 <p className="text-xs text-neutral-500">Average Score</p>
               </div>
               <div className="p-4 rounded-lg bg-emerald-50 dark:bg-emerald-900/10 text-center">
-                <p className="text-2xl font-bold text-emerald-600">62.5%</p>
+                <p className="text-2xl font-bold text-emerald-600">{analytics.data && 'pass_rate' in analytics.data ? `${(analytics.data as { pass_rate: number }).pass_rate}%` : '—'}</p>
                 <p className="text-xs text-neutral-500">Pass Rate</p>
               </div>
               <div className="p-4 rounded-lg bg-orange-50 dark:bg-orange-900/10 text-center">
-                <p className="text-2xl font-bold text-orange-600">0.72</p>
+                <p className="text-2xl font-bold text-orange-600">{analytics.data && 'difficulty_index' in analytics.data ? String((analytics.data as { difficulty_index: number }).difficulty_index) : '—'}</p>
                 <p className="text-xs text-neutral-500">Difficulty Index</p>
               </div>
             </div>
@@ -418,7 +431,7 @@ export function QuizBuilder() {
                   </tr>
                 </thead>
                 <tbody>
-                  {mockQuizSubmissions.map((sub, i) => {
+                  {submissionsList.map((sub, i) => {
                     const percentage = (sub.score / sub.max_score) * 100;
                     return (
                       <tr key={sub.id} className="border-b border-neutral-50 dark:border-neutral-800/50 hover:bg-neutral-50 dark:hover:bg-neutral-800/50">

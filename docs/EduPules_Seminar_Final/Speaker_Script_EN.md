@@ -1,28 +1,30 @@
 # EduPules — Speaker Script (English)
 
-19 slides · 800 s ≈ 13.3 min of speaking time (References not presented).
+21 slides · 780 s ≈ 13.0 min of speaking time (References not presented).
 
 | # | Slide | Time |
 |---|---|---|
 | 1 | Title Slide | 20 s |
-| 2 | Introduction and Project Motivation | 40 s |
-| 3 | Problem Definition and Objectives | 50 s |
-| 4 | Project Scope and Limitations | 40 s |
-| 5 | Related Work: Local Systems | 50 s |
-| 6 | Related Work: Global Systems | 50 s |
-| 7 | Research Gap and Proposed Contribution | 60 s |
-| 8 | Proposed Solution | 40 s |
-| 9 | Functional Requirements | 45 s |
-| 10 | Non-Functional Requirements | 40 s |
-| 11 | Use Case Diagram | 60 s |
-| 12 | System Architecture | 70 s |
-| 13 | Database Design | 50 s |
-| 14 | UI/UX Design | 50 s |
-| 15 | Technology Selection | 35 s |
-| 16 | Project Plan and Task Distribution | 35 s |
-| 17 | Implementation Progress | 30 s |
-| 18 | Conclusion and Next Steps | 35 s |
-| 19 | References | — |
+| 2 | Introduction and Project Motivation | 35 s |
+| 3 | Problem Definition and Objectives | 45 s |
+| 4 | Project Scope and Limitations | 30 s |
+| 5 | Related Work: Local Systems | 45 s |
+| 6 | Related Work: Global Systems | 45 s |
+| 7 | Research Gap and Proposed Contribution | 55 s |
+| 8 | Proposed Solution | 30 s |
+| 9 | Functional Requirements | 40 s |
+| 10 | Non-Functional Requirements | 30 s |
+| 11 | Use Case Diagram | 50 s |
+| 12 | Data Flow Diagram (Level 1) | 50 s |
+| 13 | UML Class Diagram | 50 s |
+| 14 | System Architecture | 60 s |
+| 15 | Database Design | 40 s |
+| 16 | UI/UX Design | 40 s |
+| 17 | Technology Selection | 30 s |
+| 18 | Project Plan and Task Distribution | 30 s |
+| 19 | Implementation Progress | 25 s |
+| 20 | Conclusion and Next Steps | 30 s |
+| 21 | References | — |
 
 ## Slide 1 — Title Slide
 
@@ -68,34 +70,42 @@ For non-functional requirements we separate what is implemented from what is a t
 
 This use case diagram shows the whole system. All four actors log in first. The Admin monitors the dashboard, reviews alerts — extended by sending a warning — and manages records. The Professor manages courses and quizzes, views the course risk heatmap and manages course advisors. The Advisor records attendance and grades, tracks at-risk students and manages intervention plans. The Student views their risk, simulates grades and generates a career roadmap through the external Gemini API. The heatmap and the student risk view both include the shared 'Compute risk score' use case.
 
-## Slide 12 — System Architecture
+## Slide 12 — Data Flow Diagram (Level 1)
+
+This Level-1 data flow diagram uses Gane and Sarson notation. All four users pass through process 1.0, authentication and authorization, which checks the account in D1 and forwards requests with the user's role. Process 2.0 stores student, academic, course and quiz data. Processes 3.0 and 4.0 analyse performance and assess risk, writing results to D6. In green and amber are what exists today; in dashed purple is the proposed improvement workflow: 5.0 recommends courses using curriculum data, 6.0 builds the plan and exchanges it with 7.0, the what-if simulation, the plan is stored in D5, 8.0 lets the advisor approve or request changes, and 9.0 monitors actual results against approved targets and sends reports, alerts and notifications to every user.
+
+## Slide 13 — UML Class Diagram
+
+The class diagram reflects our actual SQLAlchemy models and database tables. User holds the account and role; Student, Professor and Advisor are one-to-one profiles of a User, and the Admin is simply a User with the admin role, so there is no inheritance. Professors teach courses and supervise advisors. Students relate to courses through Enrollment and Attendance, and to quizzes through QuizSubmission. Each student has risk assessments and intervention plans, and a plan is composed of actions. RiskPredictionModelV2 is the service class with predict and simulate. On the right, clearly separated and dashed, is the proposed design: AcademicImprovementPlan with its approval states, CourseRecommendation and PlanSimulation.
+
+## Slide 14 — System Architecture
 
 The architecture has five layers. Users reach a React single-page application written in TypeScript. It calls one FastAPI backend over HTTP and JSON with the JWT in the Authorization header. Middleware handles CORS, logging and errors; routers delegate to the business logic: role guards, the risk engine, SQL alert rules and the Gemini client. SQLAlchemy connects to PostgreSQL. The only external service is the Gemini API. This is a single modular backend, not microservices.
 
-## Slide 13 — Database Design
+## Slide 15 — Database Design
 
 The ERD shows the core of our PostgreSQL schema. Every account is a User with a role; Student, Professor and Advisor profiles link to it. Departments own students and courses; professors teach courses and supervise advisors, who run course sections. Students relate to courses through enrolments, attendance and quiz submissions, and each student can have risk assessments and intervention plans with ordered actions. Constraints enforce one enrolment per student and course and a GPA between zero and four.
 
-## Slide 14 — UI/UX Design
+## Slide 16 — UI/UX Design
 
 These are real screenshots of the running application, each labelled with its data source. The Admin dashboard reads live data. The Professor heatmap and Advisor screens are complete interfaces that still use sample or local data. The Career Compass is connected to the backend and Gemini, and the What-If engine calculates GPA scenarios in the browser.
 
-## Slide 15 — Technology Selection
+## Slide 17 — Technology Selection
 
 The frontend uses React 19 with TypeScript, Vite and Tailwind, with Recharts for charts. The backend uses FastAPI, Pydantic and SQLAlchemy, with python-jose and bcrypt for security. The database is PostgreSQL with views and triggers. The risk engine is pure Python, and career roadmaps use Gemini 2.5 Flash. Scikit-learn and pandas are reserved for the ML work in Project 2.
 
-## Slide 16 — Project Plan and Task Distribution
+## Slide 18 — Project Plan and Task Distribution
 
 This is our baseline schedule. Planning, requirements, analysis, design and the backend were delivered; the interface and integration are partial, and formal testing has not started. On the right are the six team members. [Each member states their main responsibilities.]
 
-## Slide 17 — Implementation Progress
+## Slide 19 — Implementation Progress
 
 The database, authentication, admin analytics, the alert engine, the risk engine API and the Gemini roadmap are complete. Thirteen of fifty-one routed screens use live data, and the backend exposes eighty-nine API operations. Interventions, quizzes, attendance and notifications have APIs but unconnected screens. Remaining work includes the improvement-planning workflow, connecting all screens, security, ML, tests and deployment.
 
-## Slide 18 — Conclusion and Next Steps
+## Slide 20 — Conclusion and Next Steps
 
 In conclusion, EduPules addresses late and uncoordinated detection of at-risk students with one integrated platform. Its proposed contribution goes one step further: from academic monitoring to academic improvement, connecting risk analysis, a personalised plan, what-if simulation, advisor approval and progress monitoring. Next, we will build that workflow, connect all role screens, harden security, train an ML model on real data, add tests and deploy. Thank you; we welcome your questions.
 
-## Slide 19 — References
+## Slide 21 — References
 
 References slide; not presented in detail.

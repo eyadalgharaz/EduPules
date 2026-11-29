@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/ai-event-contract.json",
+  "title": "Team 2 AI domain events",
+  "description": "Events emitted by the AI module through EventPublisher (platform.event_outbox). Envelope: notification-event-contract.json#/$defs/EventEnvelope. This file defines the `data` payload per event_type.",
+  "x-contract": {
+    "name": "ai-event-contract",
+    "version": "1.0.0",
+    "owner": "team-2-ai",
+    "consumers": ["team-3-platform"],
+    "events": {
+      "ai.risk.assessed": { "version": 1, "data": "#/$defs/RiskAssessedData", "subject": "student", "frequency": "every scoring run, per student whose level or score changed" },
+      "ai.risk.alert_raised": { "version": 1, "data": "#/$defs/RiskAlertRaisedData", "subject": "student", "frequency": "when an alert rule fires (level crosses threshold, sudden drop, attendance crossing)" },
+      "ai.intervention.created": { "version": 1, "data": "#/$defs/InterventionData", "subject": "intervention" },
+      "ai.intervention.updated": { "version": 1, "data": "#/$defs/InterventionData", "subject": "intervention" },
+      "ai.intervention.completed": { "version": 1, "data": "#/$defs/InterventionData", "subject": "intervention" }
+    },
+    "privacy": "Event data carries student_id and display-safe labels only; Team 3 decides who may see details when rendering notifications."
+  },
+  "$defs": {
+    "RiskLevel": { "type": "string", "enum": ["Normal", "Low", "High", "Critical"] },
+    "RiskAssessedData": {
+      "type": "object",
+      "required": ["assessment_id", "student_id", "risk_level", "risk_score", "model_version"],
+      "additionalProperties": false,
+      "properties": {
+        "assessment_id": { "type": "string", "format": "uuid" },
+        "student_id": { "type": "string", "format": "uuid" },
+        "risk_level": { "$ref": "#/$defs/RiskLevel" },
+        "previous_risk_level": { "oneOf": [ { "$ref": "#/$defs/RiskLevel" }, { "type": "null" } ] },
+        "risk_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "model_version": { "type": "string" }
+      }
+    },
+    "RiskAlertRaisedData": {
+      "type": "object",
+      "required": ["alert_id", "student_id", "severity", "alert_type", "title", "summary", "recommended_action"],
+      "additionalProperties": false,
+      "properties": {
+        "alert_id": { "type": "string", "format": "uuid" },
+        "student_id": { "type": "string", "format": "uuid" },
+        "student_label": { "type": "string", "description": "display name as allowed for staff recipients" },
+        "department_id": { "type": ["string", "null"], "format": "uuid" },
+        "advisor_user_ids": { "type": "array", "items": { "type": "string", "format": "uuid" }, "description": "resolved by Team 2 from Team 1 advisor assignment; Team 3 notifies these" },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "alert_type": { "type": "string", "enum": ["risk_level_increase", "sudden_drop", "attendance_threshold", "low_engagement", "failing_course"] },
+        "risk_level": { "$ref": "#/$defs/RiskLevel" },
+        "title": { "type": "string", "maxLength": 200 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "recommended_action": { "type": "string", "maxLength": 500 },
+        "assessment_id": { "type": ["string", "null"], "format": "uuid" },
+        "link": { "type": "string", "description": "SPA route", "examples": ["/admin/cmd/alerts"] }
+      }
+    },
+    "InterventionData": {
+      "type": "object",
+      "required": ["intervention_id", "student_id", "status", "title"],
+      "additionalProperties": false,
+      "properties": {
+        "intervention_id": { "type": "string", "format": "uuid" },
+        "student_id": { "type": "string", "format": "uuid" },
+        "student_label": { "type": "string" },
+        "assigned_to_user_id": { "type": ["string", "null"], "format": "uuid" },
+        "created_by_user_id": { "type": ["string", "null"], "format": "uuid" },
+        "status": { "type": "string", "enum": ["pending", "active", "completed", "cancelled"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "title": { "type": "string" },
+        "due_date": { "type": ["string", "null"], "format": "date" },
+        "outcome": { "type": ["string", "null"], "enum": ["improved", "no_change", "worsened", "withdrawn", null] }
+      }
+    }
+  }
+}

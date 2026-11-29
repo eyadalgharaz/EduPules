@@ -1,0 +1,1428 @@
+# Generated from a reviewed spec; edit and re-validate with team-handoffs/tools/validate_contracts.py
+openapi: 3.1.0
+info:
+  title: EduPules Academic Management API (Team 1)
+  version: 1.0.0
+  x-owner: team-1-academic
+  description: 'Academic source of truth: structure (faculties → departments → programs), calendar (academic years, semesters),
+    regulations, students'' academic records, courses, sections, enrollment, grades & components, GPA/CGPA, transcripts, attendance,
+    assessments, materials, requests, reports.
+
+    Resource schemas: academic-entities.json. Calculations: academic-calculation-contract.json. Feature source for Team 2:
+    team-2-ai/OUTPUT/academic-feature-input-schema.json.
+
+    `x-status: implemented` = exists today (legacy path in `x-legacy-path`); `planned` = contract only (server answers 501
+    academic.not_implemented).
+
+    `x-permission` = permission key(s) from roles-permissions-contract.json; object scope per its scope_rule.'
+servers:
+- url: /api/v1
+security:
+- bearerAuth: []
+paths:
+  /faculties:
+    get:
+      tags:
+      - structure
+      operationId: listFaculties
+      x-status: planned
+      x-permission: academic.structure.read
+      responses:
+        '200': &id001
+          $ref: '#/components/responses/List'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - structure
+      operationId: createFaculty
+      x-status: planned
+      x-permission: academic.structure.manage
+      requestBody: &id002
+        $ref: '#/components/requestBodies/Json'
+      responses:
+        '201': &id003
+          $ref: '#/components/responses/Created'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /departments:
+    get:
+      tags:
+      - structure
+      operationId: listDepartments
+      x-status: implemented
+      x-legacy-path: GET /analytics/departments (analytics shape)
+      x-permission: academic.structure.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - structure
+      operationId: createDepartment
+      x-status: planned
+      x-permission: academic.structure.manage
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /departments/{id}:
+    delete:
+      tags:
+      - structure
+      operationId: deleteDepartment
+      x-status: planned
+      x-permission: academic.structure.manage
+      parameters:
+      - &id004
+        $ref: '#/components/parameters/Id'
+      responses:
+        '204':
+          description: Deleted
+        '409':
+          description: Department still has programs/courses
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /programs:
+    get:
+      tags:
+      - structure
+      operationId: listPrograms
+      x-status: planned
+      x-permission: academic.structure.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic-years:
+    get:
+      tags:
+      - calendar
+      operationId: listAcademicYears
+      x-status: planned
+      x-permission: academic.structure.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /semesters:
+    get:
+      tags:
+      - calendar
+      operationId: listSemesters
+      x-status: planned
+      x-permission: academic.structure.read
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/regulations:
+    get:
+      tags:
+      - regulations
+      operationId: listRegulations
+      x-status: planned
+      x-permission: academic.structure.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - regulations
+      operationId: createRegulation
+      x-status: planned
+      x-permission: academic.structure.manage
+      description: Body validates against academic-regulations-template.json
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '422':
+          description: academic.regulation.invalid
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/regulations/{id}:
+    get:
+      tags:
+      - regulations
+      operationId: getRegulation
+      x-status: planned
+      x-permission: academic.structure.read
+      parameters:
+      - *id004
+      responses:
+        '200': &id005
+          $ref: '#/components/responses/Object'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students:
+    get:
+      tags:
+      - students
+      operationId: listStudents
+      x-status: implemented
+      x-legacy-path: GET /analytics/students (includes Team 2 risk fields — removed from the Team 1 payload in v1)
+      x-permission: academic.students.read
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: program_id
+        in: query
+        schema:
+          type: string
+      - name: department_id
+        in: query
+        schema:
+          type: string
+      - name: level
+        in: query
+        schema:
+          type: integer
+      - name: status
+        in: query
+        schema:
+          type: string
+      - $ref: '#/components/parameters/Page'
+      - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200': *id001
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - students
+      operationId: createStudent
+      x-status: implemented
+      x-legacy-path: POST /students/ (admin only)
+      x-permission: academic.students.manage
+      description: Links an existing Team 3 user (user_id) to a new academic profile. Bulk creation uses Team 3 import jobs
+        (type=students).
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '409':
+          description: student_number already exists
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}:
+    get:
+      tags:
+      - students
+      operationId: getStudent
+      x-status: implemented
+      x-legacy-path: GET /students/{id}
+      x-permission: academic.students.read | academic.self.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id005
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}/academic-record:
+    get:
+      tags:
+      - students
+      operationId: getAcademicRecord
+      x-status: planned
+      x-permission: academic.students.read | academic.self.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}/grades:
+    get:
+      tags:
+      - grades
+      operationId: getStudentGrades
+      x-status: planned
+      x-permission: academic.grades.read | academic.self.read
+      parameters:
+      - *id004
+      - name: semester_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}/gpa:
+    get:
+      tags:
+      - grades
+      operationId: getStudentGpa
+      x-status: planned
+      x-permission: academic.grades.read | academic.self.read
+      description: Computed by the academic calculation contract
+      parameters:
+      - *id004
+      responses:
+        '200':
+          description: GPA
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - student_id
+                - cgpa
+                - scale
+                - regulation_id
+                - calculated_at
+                properties:
+                  student_id:
+                    type: string
+                  gpa:
+                    type:
+                    - number
+                    - 'null'
+                  cgpa:
+                    type:
+                    - number
+                    - 'null'
+                  scale:
+                    type: number
+                  regulation_id:
+                    type: string
+                  calculated_at:
+                    type: string
+                    format: date-time
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}/transcript:
+    get:
+      tags:
+      - grades
+      operationId: getTranscript
+      x-status: planned
+      x-permission: academic.grades.read | academic.self.read
+      description: Unofficial transcript (official = issued document via /document-requests)
+      parameters:
+      - *id004
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/{id}/regulation:
+    get:
+      tags:
+      - regulations
+      operationId: getStudentRegulation
+      x-status: planned
+      x-permission: academic.students.read | academic.self.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /students/me/profile:
+    get:
+      tags:
+      - students
+      operationId: getMyStudentProfile
+      x-status: planned
+      x-permission: academic.self.read
+      description: Personal, academic and emergency sections shown on Student → Documents → Profile
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/academic-profile:
+    get:
+      tags:
+      - me
+      operationId: getMyAcademicProfile
+      x-status: planned
+      description: '{student_id, staff_id} for the caller (links the Team 3 identity to Team 1 profiles)'
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/courses:
+    get:
+      tags:
+      - me
+      operationId: getMyCourses
+      x-status: implemented
+      x-legacy-path: GET /analytics/student-dashboard (enrollments)
+      x-permission: academic.self.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/degree-progress:
+    get:
+      tags:
+      - me
+      operationId: getMyDegreeProgress
+      x-status: planned
+      x-permission: academic.self.read
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/gpa-history:
+    get:
+      tags:
+      - me
+      operationId: getMyGpaHistory
+      x-status: planned
+      x-permission: academic.self.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/schedule:
+    get:
+      tags:
+      - me
+      operationId: getMySchedule
+      x-status: planned
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/exams:
+    get:
+      tags:
+      - me
+      operationId: getMyExams
+      x-status: planned
+      x-permission: academic.self.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/assessments:
+    get:
+      tags:
+      - me
+      operationId: getMyAssessments
+      x-status: planned
+      x-permission: academic.self.read
+      parameters:
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - upcoming
+          - available
+          - completed
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/practice-questions:
+    get:
+      tags:
+      - me
+      operationId: getMyPracticeQuestions
+      x-status: planned
+      x-permission: academic.self.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/course-materials:
+    get:
+      tags:
+      - me
+      operationId: getMyCourseMaterials
+      x-status: planned
+      x-permission: academic.self.read
+      description: Map course_code → materials
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-courses:
+    get:
+      tags:
+      - me
+      operationId: getMyTeachingCourses
+      x-status: implemented
+      x-legacy-path: GET /analytics/professor-dashboard (courses)
+      x-permission: academic.grades.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-courses/stats:
+    get:
+      tags:
+      - me
+      operationId: getMyTeachingCourseStats
+      x-status: planned
+      x-permission: academic.grades.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-courses/grade-distribution:
+    get:
+      tags:
+      - me
+      operationId: getMyGradeDistribution
+      x-status: planned
+      x-permission: academic.grades.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-schedule:
+    get:
+      tags:
+      - me
+      operationId: getMyTeachingSchedule
+      x-status: planned
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-assistants:
+    get:
+      tags:
+      - me
+      operationId: getMyTeachingAssistants
+      x-status: planned
+      x-permission: academic.courses.manage (own sections)
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - me
+      operationId: assignTeachingAssistant
+      x-status: planned
+      x-permission: academic.courses.manage (own sections)
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-assistants/{id}:
+    delete:
+      tags:
+      - me
+      operationId: unassignTeachingAssistant
+      x-status: planned
+      x-permission: academic.courses.manage (own sections)
+      parameters:
+      - *id004
+      responses:
+        '204':
+          description: Removed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/teaching-assistants/{id}/tasks:
+    post:
+      tags:
+      - me
+      operationId: addTaTask
+      x-status: planned
+      x-permission: academic.courses.manage (own sections)
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/students:
+    get:
+      tags:
+      - me
+      operationId: getMyStudents
+      x-status: planned
+      x-legacy-path: GET /analytics/ta-full-dashboard (students)
+      x-permission: academic.students.read
+      description: Students in sections the caller teaches. view=roster|report narrows the shape.
+      parameters:
+      - name: view
+        in: query
+        schema:
+          type: string
+          enum:
+          - roster
+          - report
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/advisees:
+    get:
+      tags:
+      - me
+      operationId: getMyAdvisees
+      x-status: planned
+      x-permission: academic.students.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /me/course-performance:
+    get:
+      tags:
+      - me
+      operationId: getMyCoursePerformance
+      x-status: planned
+      x-permission: academic.self.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses:
+    get:
+      tags:
+      - courses
+      operationId: listCourses
+      x-status: implemented
+      x-legacy-path: GET /courses/ · GET /analytics/courses
+      x-permission: academic.structure.read
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - courses
+      operationId: createCourse
+      x-status: implemented
+      x-legacy-path: POST /courses/
+      x-permission: academic.courses.manage
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}:
+    get:
+      tags:
+      - courses
+      operationId: getCourse
+      x-status: planned
+      x-permission: academic.structure.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - courses
+      operationId: updateCourse
+      x-status: planned
+      x-permission: academic.courses.manage
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/prerequisites:
+    get:
+      tags:
+      - courses
+      operationId: getPrerequisites
+      x-status: planned
+      x-permission: academic.structure.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - courses
+      operationId: setPrerequisites
+      x-status: planned
+      x-permission: academic.courses.manage
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/students:
+    get:
+      tags:
+      - courses
+      operationId: getCourseRoster
+      x-status: planned
+      x-permission: academic.students.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/modules:
+    get:
+      tags:
+      - content
+      operationId: listCourseModules
+      x-status: planned
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - content
+      operationId: createCourseModule
+      x-status: planned
+      x-permission: academic.grades.enter
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/assessments:
+    get:
+      tags:
+      - assessments
+      operationId: listCourseAssessments
+      x-status: planned
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - assessments
+      operationId: createCourseAssessment
+      x-status: planned
+      x-permission: academic.grades.enter
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/assignments:
+    get:
+      tags:
+      - assessments
+      operationId: listCourseAssignments
+      x-status: planned
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - assessments
+      operationId: createCourseAssignment
+      x-status: planned
+      x-permission: academic.grades.enter
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/gradebook:
+    get:
+      tags:
+      - grades
+      operationId: getGradebook
+      x-status: planned
+      x-permission: academic.grades.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/gradebook/{student_id}:
+    put:
+      tags:
+      - grades
+      operationId: setGradebookScore
+      x-status: planned
+      x-permission: academic.grades.enter
+      description: Body {component, score}. Returns the updated row with total and letter computed by the calculation contract.
+      parameters:
+      - *id004
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody: *id002
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /courses/{id}/grade-distribution:
+    get:
+      tags:
+      - grades
+      operationId: getGradeDistribution
+      x-status: planned
+      x-permission: academic.grades.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /sections:
+    get:
+      tags:
+      - sections
+      operationId: listSections
+      x-status: implemented
+      x-legacy-path: GET /analytics/ta-sections (caller's sections)
+      parameters:
+      - name: open
+        in: query
+        schema:
+          type: boolean
+      - name: semester_id
+        in: query
+        schema:
+          type: string
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - sections
+      operationId: createSection
+      x-status: planned
+      x-permission: academic.courses.manage
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /sections/{id}/materials:
+    get:
+      tags:
+      - content
+      operationId: listSectionMaterials
+      x-status: planned
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /sections/{id}/grades:publish:
+    post:
+      tags:
+      - grades
+      operationId: publishSectionGrades
+      x-status: planned
+      x-permission: academic.grades.publish
+      description: Emits academic.grade.published per student
+      parameters:
+      - *id004
+      responses:
+        '202':
+          description: Publishing
+        '409':
+          description: academic.grades.already_published
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /materials:
+    get:
+      tags:
+      - content
+      operationId: listMyMaterials
+      x-status: planned
+      parameters:
+      - name: mine
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - content
+      operationId: uploadMaterial
+      x-status: planned
+      x-permission: academic.grades.enter
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              - title
+              properties:
+                file:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                week:
+                  type: integer
+                type:
+                  type: string
+                section_id:
+                  type: string
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /materials/{id}:
+    delete:
+      tags:
+      - content
+      operationId: deleteMaterial
+      x-status: planned
+      x-permission: academic.grades.enter
+      parameters:
+      - *id004
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /enrollments:
+    post:
+      tags:
+      - enrollment
+      operationId: enroll
+      x-status: planned
+      x-permission: academic.enrollments.self | academic.enrollments.manage
+      description: Validates registration window, capacity, prerequisites and credit limits (regulation). Emits academic.enrollment.changed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - section_id
+              properties:
+                section_id:
+                  type: string
+                student_id:
+                  type: string
+                  description: registrar only
+      responses:
+        '201': *id003
+        '409':
+          description: academic.enrollment.prerequisite_not_met | section_full | credit_limit_exceeded | registration_closed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /enrollments/{id}:
+    delete:
+      tags:
+      - enrollment
+      operationId: dropEnrollment
+      x-status: planned
+      x-permission: academic.enrollments.self | academic.enrollments.manage
+      parameters:
+      - *id004
+      responses:
+        '204':
+          description: Dropped
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /grades:batch:
+    post:
+      tags:
+      - grades
+      operationId: saveGradesBatch
+      x-status: implemented
+      x-legacy-path: POST /analytics/ta-grades
+      x-permission: academic.grades.enter
+      requestBody: *id002
+      responses:
+        '200':
+          description: Saved count
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /attendance:
+    get:
+      tags:
+      - attendance
+      operationId: getAttendanceSummary
+      x-status: implemented
+      x-legacy-path: GET /analytics/attendance-summary
+      x-permission: academic.attendance.read
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /attendance/sessions:
+    get:
+      tags:
+      - attendance
+      operationId: listAttendanceSessions
+      x-status: planned
+      x-permission: academic.attendance.read
+      parameters:
+      - name: course_id
+        in: query
+        schema:
+          type: string
+      - name: scope
+        in: query
+        schema:
+          type: string
+          enum:
+          - mine
+      - name: include
+        in: query
+        schema:
+          type: string
+          enum:
+          - records
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - attendance
+      operationId: openAttendanceSession
+      x-status: planned
+      x-permission: academic.attendance.record
+      description: Creates a session. With check_in=code returns a server-issued, time-limited code {id, code, expires_in_seconds}.
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /attendance/sessions/{id}/records:
+    get:
+      tags:
+      - attendance
+      operationId: getAttendanceRecords
+      x-status: planned
+      x-permission: academic.attendance.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags:
+      - attendance
+      operationId: saveAttendanceRecords
+      x-status: implemented
+      x-legacy-path: POST /analytics/ta-attendance (date-based)
+      x-permission: academic.attendance.record
+      description: Emits academic.attendance.threshold_crossed when a student crosses a regulation threshold
+      parameters:
+      - *id004
+      requestBody: *id002
+      responses:
+        '200':
+          description: Saved
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /assessments:
+    get:
+      tags:
+      - assessments
+      operationId: listAssessments
+      x-status: implemented
+      x-legacy-path: GET /ai/quizzes/
+      parameters:
+      - name: scope
+        in: query
+        schema:
+          type: string
+          enum:
+          - mine
+          - institution
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - assessments
+      operationId: createAssessment
+      x-status: implemented
+      x-legacy-path: POST /ai/quizzes/
+      x-permission: academic.grades.enter
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /assessments/{id}:
+    delete:
+      tags:
+      - assessments
+      operationId: deleteAssessment
+      x-status: planned
+      x-permission: academic.grades.enter
+      parameters:
+      - *id004
+      responses:
+        '204':
+          description: Deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /assessments/{id}/submissions:
+    get:
+      tags:
+      - assessments
+      operationId: listSubmissions
+      x-status: implemented
+      x-legacy-path: GET /ai/quizzes/{id}/submissions
+      x-permission: academic.grades.read
+      parameters:
+      - *id004
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /assessments/analytics:
+    get:
+      tags:
+      - assessments
+      operationId: getAssessmentAnalytics
+      x-status: implemented
+      x-legacy-path: GET /analytics/exam-analytics · GET /ai/quizzes/{id}/analytics
+      x-permission: academic.grades.read
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /document-requests:
+    get:
+      tags:
+      - requests
+      operationId: listDocumentRequests
+      x-status: planned
+      x-permission: academic.self.read | academic.transcripts.issue
+      parameters:
+      - name: category
+        in: query
+        schema:
+          type: string
+          enum:
+          - document
+          - administrative
+      - name: mine
+        in: query
+        schema:
+          type: boolean
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+      - requests
+      operationId: createDocumentRequest
+      x-status: planned
+      x-permission: academic.self.read
+      requestBody: *id002
+      responses:
+        '201': *id003
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/reports:
+    post:
+      tags:
+      - reports
+      operationId: generateAcademicReport
+      x-status: planned
+      x-permission: academic.reports.generate
+      description: Creates a Team 3 export job; returns {export_job_id}
+      requestBody: *id002
+      responses:
+        '202':
+          description: Job created
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/reports/templates:
+    get:
+      tags:
+      - reports
+      operationId: listReportTemplates
+      x-status: planned
+      x-permission: academic.reports.generate
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/feature-sources/{student_id}:
+    get:
+      tags:
+      - integration
+      operationId: getFeatureSource
+      x-status: planned
+      x-permission: ai.predictions.run (service principal svc-ai)
+      description: Shape = team-2-ai/OUTPUT/academic-feature-input-schema.json
+      parameters:
+      - name: student_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: as_of
+        in: query
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200': *id005
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/feature-sources:batchGet:
+    post:
+      tags:
+      - integration
+      operationId: batchGetFeatureSources
+      x-status: planned
+      x-permission: ai.predictions.run (service principal svc-ai)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - student_ids
+              properties:
+                student_ids:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: string
+                as_of:
+                  type: string
+                  format: date-time
+      responses:
+        '200':
+          description: '{items: AcademicFeatureSource[], missing: string[]}'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/feature-sources:
+    get:
+      tags:
+      - integration
+      operationId: listChangedFeatureSources
+      x-status: planned
+      x-permission: ai.predictions.run (service principal svc-ai)
+      parameters:
+      - name: changed_since
+        in: query
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - $ref: '#/components/parameters/Page'
+      responses:
+        '200': *id001
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/calculations/gpa-projection:
+    post:
+      tags:
+      - integration
+      operationId: projectGpa
+      x-status: planned
+      x-permission: ai.simulation.run | ai.predictions.run
+      description: academic-calculation-contract.json#/$defs/Projection
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - student_id
+              - hypothetical
+              properties:
+                student_id:
+                  type: string
+                hypothetical:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                    - course_code
+                    - expected_score
+                    properties:
+                      course_code:
+                        type: string
+                      expected_score:
+                        type: number
+                        minimum: 0
+                        maximum: 100
+                target_cgpa:
+                  type: number
+      responses:
+        '200': *id005
+        '422':
+          description: academic.validation_failed
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /academic/calculations/contract:
+    get:
+      tags:
+      - integration
+      operationId: getCalculationContractVersion
+      x-status: implemented
+      x-legacy-path: new (edupules_academic.router skeleton)
+      description: Returns {name, version} of the academic calculation contract served
+      responses:
+        '200': *id005
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+  requestBodies:
+    Json:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+  responses:
+    Object:
+      description: Resource (see academic-entities.json)
+      content:
+        application/json:
+          schema:
+            type: object
+    List:
+      description: List or list envelope
+      content:
+        application/json:
+          schema:
+            oneOf:
+            - type: array
+              items:
+                type: object
+            - $ref: '#/components/schemas/ListEnvelope'
+    Created:
+      description: Created
+      content:
+        application/json:
+          schema:
+            type: object
+    NotFound:
+      description: Not found (academic.not_found)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Missing permission or scope (auth.forbidden)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Missing or invalid token (auth.unauthenticated)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    ListEnvelope:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+        page:
+          type: integer
+        page_size:
+          type: integer
+        total:
+          type: integer
+    Error:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: object
+          required:
+          - code
+          - message
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+            request_id:
+              type: string

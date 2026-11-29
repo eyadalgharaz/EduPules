@@ -9,3 +9,5 @@
 
 Render: PlantUML (`plantuml file.puml` or plantuml.com), Mermaid (mermaid.live / `mmdc`), Graphviz (`dot -Tsvg erd.dot -o erd.svg`).
 The Advisor role's profile is stored in the `teaching_assistants` table (see the technical report). Diagrams show the logical name "Advisor".
+
+**Update (DFD and class diagram):** the DFD (`dfd_en.png`, `dfd_ar.png`) and the UML class diagram (`class_diagram_en.png`, `class_diagram_ar.png`, PlantUML source `class_diagram.puml`) are native, editable shapes on slides 12–13 of `EduPules_Presentation_EN.pptx` and `EduPules_Presentation_AR.pptx`.

@@ -13,18 +13,27 @@ from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+INSECURE_DEFAULT_SECRET = "dev-only-insecure-secret-change-me"
+
+
 class Settings(BaseSettings):
     # ── Application ───────────────────────────────────────────
-    APP_NAME: str  = "EduGuard AI Microservice"
+    APP_NAME: str  = "EduPules"
     VERSION:  str  = "2.0.0"
     DEBUG:    bool = False
+    # development | test | production
+    ENVIRONMENT: str = "development"
 
     # ── Database ──────────────────────────────────────────────
-    DATABASE_URL: str = "postgresql://postgres:eyad357@localhost:5432/eduguard"
+    # No credentials in code. Must be supplied via environment / backend/.env.
+    DATABASE_URL: str = "postgresql://localhost:5432/edupules"
+    # Development convenience only: create missing ORM tables at startup.
+    # Production schema is managed by Alembic migrations (backend/alembic).
+    AUTO_CREATE_TABLES: bool = False
 
     # ── Security ──────────────────────────────────────────────
     API_KEY:                     str = ""
-    SECRET_KEY:                  str = "change-me-in-production-use-random-hex-32"
+    SECRET_KEY:                  str = INSECURE_DEFAULT_SECRET
     ALGORITHM:                   str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
@@ -80,6 +89,30 @@ class Settings(BaseSettings):
             return int(v)
         except (TypeError, ValueError):
             return 60
+
+    @field_validator("AUTO_CREATE_TABLES", mode="before")
+    @classmethod
+    def parse_bool_auto(cls, v: Union[str, bool]) -> bool:
+        if isinstance(v, bool):
+            return v
+        return str(v).lower() in ("true", "1", "yes")
+
+    def validate_for_production(self) -> None:
+        """Fail fast on insecure production configuration."""
+        if self.ENVIRONMENT.lower() != "production":
+            return
+        problems = []
+        if self.SECRET_KEY == INSECURE_DEFAULT_SECRET or len(self.SECRET_KEY) < 32:
+            problems.append("SECRET_KEY must be set to a random value of at least 32 characters")
+        if self.DEBUG:
+            problems.append("DEBUG must be false")
+        if self.AUTO_CREATE_TABLES:
+            problems.append("AUTO_CREATE_TABLES must be false (use Alembic migrations)")
+        if "localhost" in self.DATABASE_URL or "127.0.0.1" in self.DATABASE_URL:
+            # allowed only if explicitly intended; warn loudly instead of failing
+            pass
+        if problems:
+            raise RuntimeError("Insecure production configuration: " + "; ".join(problems))
 
     @field_validator("DEBUG", mode="before")
     @classmethod

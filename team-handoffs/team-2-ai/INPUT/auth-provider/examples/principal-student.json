@@ -1,0 +1,21 @@
+{
+  "user_id": "00000000-0000-4000-8000-000000000018",
+  "legacy_user_id": null,
+  "email": "dev.student@example.invalid",
+  "display_name": "DEV Student",
+  "roles": [
+    "student"
+  ],
+  "permissions": [
+    "academic.enrollments.self",
+    "academic.self.read",
+    "academic.structure.read",
+    "ai.risk.read_self",
+    "ai.simulation.run",
+    "platform.messages.use",
+    "platform.settings.read"
+  ],
+  "scopes": {},
+  "is_active": true,
+  "locale": "en"
+}

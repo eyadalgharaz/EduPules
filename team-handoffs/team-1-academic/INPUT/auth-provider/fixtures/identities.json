@@ -1,0 +1,165 @@
+{
+  "x-fixture": {
+    "development_only": true,
+    "synthetic": true,
+    "note": "Synthetic development identities. No passwords. Accepted only by DevIdentityProvider (refuses ENVIRONMENT=production). Token: 'dev:<key>'."
+  },
+  "links": {
+    "student": {
+      "academic_student_id": "00000000-0000-4000-8000-000000000101"
+    },
+    "professor": {
+      "academic_staff_id": "00000000-0000-4000-8000-000000000801"
+    },
+    "teaching_assistant": {
+      "academic_staff_id": "00000000-0000-4000-8000-000000000802"
+    },
+    "academic_advisor": {
+      "academic_staff_id": "00000000-0000-4000-8000-000000000803"
+    }
+  },
+  "identities": [
+    {
+      "key": "super_admin",
+      "user_id": "00000000-0000-4000-8000-000000000011",
+      "email": "dev.super-admin@example.invalid",
+      "display_name": "DEV Super Admin",
+      "roles": [
+        "super_admin"
+      ],
+      "scopes": {
+        "all": true
+      },
+      "is_active": true
+    },
+    {
+      "key": "institution_admin",
+      "user_id": "00000000-0000-4000-8000-000000000012",
+      "email": "dev.institution-admin@example.invalid",
+      "display_name": "DEV Institution Admin",
+      "roles": [
+        "institution_admin"
+      ],
+      "scopes": {
+        "all": true
+      },
+      "is_active": true
+    },
+    {
+      "key": "dean",
+      "user_id": "00000000-0000-4000-8000-000000000013",
+      "email": "dev.dean@example.invalid",
+      "display_name": "DEV Dean",
+      "roles": [
+        "dean"
+      ],
+      "scopes": {
+        "faculty_ids": [
+          "00000000-0000-4000-8000-000000000901"
+        ]
+      },
+      "is_active": true
+    },
+    {
+      "key": "department_head",
+      "user_id": "00000000-0000-4000-8000-000000000014",
+      "email": "dev.department-head@example.invalid",
+      "display_name": "DEV Department Head",
+      "roles": [
+        "department_head"
+      ],
+      "scopes": {
+        "department_ids": [
+          "00000000-0000-4000-8000-000000000201"
+        ]
+      },
+      "is_active": true
+    },
+    {
+      "key": "professor",
+      "user_id": "00000000-0000-4000-8000-000000000015",
+      "email": "dev.professor@example.invalid",
+      "display_name": "DEV Professor",
+      "roles": [
+        "professor"
+      ],
+      "scopes": {
+        "department_ids": [
+          "00000000-0000-4000-8000-000000000201"
+        ]
+      },
+      "is_active": true
+    },
+    {
+      "key": "teaching_assistant",
+      "user_id": "00000000-0000-4000-8000-000000000016",
+      "email": "dev.teaching-assistant@example.invalid",
+      "display_name": "DEV Teaching Assistant",
+      "roles": [
+        "teaching_assistant"
+      ],
+      "scopes": {
+        "department_ids": [
+          "00000000-0000-4000-8000-000000000201"
+        ]
+      },
+      "is_active": true
+    },
+    {
+      "key": "academic_advisor",
+      "user_id": "00000000-0000-4000-8000-000000000017",
+      "email": "dev.academic-advisor@example.invalid",
+      "display_name": "DEV Academic Advisor",
+      "roles": [
+        "academic_advisor"
+      ],
+      "scopes": {
+        "department_ids": [
+          "00000000-0000-4000-8000-000000000201"
+        ]
+      },
+      "is_active": true
+    },
+    {
+      "key": "student",
+      "user_id": "00000000-0000-4000-8000-000000000018",
+      "email": "dev.student@example.invalid",
+      "display_name": "DEV Student",
+      "roles": [
+        "student"
+      ],
+      "scopes": {},
+      "is_active": true
+    },
+    {
+      "key": "disabled_user",
+      "user_id": "00000000-0000-4000-8000-000000000030",
+      "email": "dev.disabled@example.invalid",
+      "display_name": "DEV Disabled User",
+      "roles": [
+        "student"
+      ],
+      "scopes": {},
+      "is_active": false
+    },
+    {
+      "key": "svc-ai",
+      "user_id": "00000000-0000-4000-8000-000000000040",
+      "email": "svc-ai@example.invalid",
+      "display_name": "Service principal: AI module",
+      "roles": [],
+      "extra_permissions": [
+        "ai.predictions.run",
+        "academic.students.read",
+        "academic.grades.read",
+        "academic.attendance.read",
+        "platform.notifications.send"
+      ],
+      "scopes": {
+        "all": true
+      },
+      "is_service": true,
+      "is_active": true
+    }
+  ]
+}

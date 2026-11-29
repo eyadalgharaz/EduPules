@@ -1,0 +1,61 @@
+{
+  "request": {
+    "student_id": "00000000-0000-4000-8000-000000000101",
+    "hypothetical": [
+      {
+        "course_code": "DEV301",
+        "expected_score": 90
+      },
+      {
+        "course_code": "DEV302",
+        "expected_score": 85
+      },
+      {
+        "course_code": "DEV303",
+        "expected_score": 75
+      }
+    ],
+    "target_cgpa": 3.5
+  },
+  "response": {
+    "calculation_contract_version": "1.0.0",
+    "regulation_id": "00000000-0000-4000-8000-00000000f001",
+    "courses": [
+      {
+        "course_code": "DEV301",
+        "expected_score": 90.0,
+        "letter": "A-",
+        "grade_points": 3.7,
+        "credits": 3
+      },
+      {
+        "course_code": "DEV302",
+        "expected_score": 85.0,
+        "letter": "B+",
+        "grade_points": 3.3,
+        "credits": 3
+      },
+      {
+        "course_code": "DEV303",
+        "expected_score": 75.0,
+        "letter": "C+",
+        "grade_points": 2.3,
+        "credits": 3
+      }
+    ],
+    "semester_gpa": 3.1,
+    "current_cgpa": 3.33,
+    "projected_cgpa": 3.28,
+    "credits": {
+      "completed_after_semester": 38.0,
+      "required_for_degree": 132,
+      "remaining": 94.0
+    },
+    "standing_after": "good",
+    "target": {
+      "target_cgpa": 3.5,
+      "required_average_gpa": 3.59,
+      "achievable": true
+    }
+  }
+}

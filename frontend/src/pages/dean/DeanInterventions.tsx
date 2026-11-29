@@ -1,3 +1,5 @@
+// DATA: Team 2 — GET /api/v1/interventions?scope=institution&view=dean; actions POST /interventions/{id}/actions.
+interface DeanIntervention { id: string; student: string; department: string; riskLevel: string; riskScore: number; priority: string; status: string; advisor: string; plan: string[]; progress: number }
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -13,66 +15,20 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-const interventions = [
-  {
-    id: 'INT-001',
-    student: 'Layla Ibrahim',
-    department: 'BIO',
-    riskLevel: 'Critical',
-    riskScore: 96,
-    priority: 'Urgent',
-    status: 'In Progress',
-    advisor: 'Prof. Hamed Saleh',
-    plan: [
-      'Immediate advisor meeting within 24 hours',
-      'Assign weekly tutoring sessions',
-      'Attendance monitoring every week',
-      'Review course load and failed subjects',
-    ],
-    progress: 65,
-  },
-  {
-    id: 'INT-002',
-    student: 'Mohamed Tarek',
-    department: 'BIO',
-    riskLevel: 'Critical',
-    riskScore: 89,
-    priority: 'Urgent',
-    status: 'Pending',
-    advisor: 'Dr. Amira Hossam',
-    plan: [
-      'Schedule academic recovery meeting',
-      'Create study improvement plan',
-      'Send formal attendance warning',
-      'Follow-up after 7 days',
-    ],
-    progress: 35,
-  },
-  {
-    id: 'INT-003',
-    student: 'Fatima Al-Zahra',
-    department: 'CS',
-    riskLevel: 'High',
-    riskScore: 78,
-    priority: 'High',
-    status: 'Scheduled',
-    advisor: 'Dr. Nour Khalid',
-    plan: [
-      'Bi-weekly advisor check-ins',
-      'Enroll in tutoring program',
-      'Monitor quiz performance',
-      'Send progress report to dean',
-    ],
-    progress: 50,
-  },
-];
+import { apiFetch } from '../../lib/api';
+import { persist, toastClass, toastText } from '../../lib/contractAction';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+
+// `interventions` — now loaded from Team 2 · AI — GET /api/v1/interventions?scope=institution&view=dean
+
 
 const fadeUp = {
   hidden: { opacity: 0, y: 18 },
   visible: { opacity: 1, y: 0 },
 };
 
-export function DeanInterventions() {
+function DeanInterventionsView({ interventions }: { interventions: DeanIntervention[] }) {
   const [selected, setSelected] = useState(interventions[0]);
   const [toast, setToast] = useState<string | null>(null);
   const [aiLoading, setAiLoading] = useState<string | null>(null);
@@ -82,19 +38,20 @@ export function DeanInterventions() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const runAiAction = (loadingMessage: string, successMessage: string) => {
+  // Real actions (Team 2 interventions + Team 3 notifications). Previously a
+  // 2.2 s timer followed by a success toast, with nothing sent anywhere.
+  const runAiAction = async (loadingMessage: string, successMessage: string, method: 'POST' | 'PATCH', path: string, body?: unknown) => {
     setAiLoading(loadingMessage);
-
-    setTimeout(() => {
-      setAiLoading(null);
-      showToast(successMessage);
-    }, 2200);
+    await persist(showToast, successMessage, method, path, body);
+    setAiLoading(null);
   };
 
   const urgentCount = interventions.filter(i => i.priority === 'Urgent').length;
   const avgProgress = Math.round(
-    interventions.reduce((sum, i) => sum + i.progress, 0) / interventions.length
+    interventions.length ? interventions.reduce((sum, i) => sum + i.progress, 0) / interventions.length : 0
   );
+
+  if (!selected) return <p className="text-sm text-neutral-500 text-center py-10">No intervention plans yet.</p>;
 
   return (
     <motion.div
@@ -158,12 +115,12 @@ export function DeanInterventions() {
       <AnimatePresence>
         {toast && (
           <motion.div
-            className="fixed top-20 right-4 z-50 bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium"
+            className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium max-w-md`}
             initial={{ opacity: 0, y: -15, scale: 0.95 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -15, scale: 0.95 }}
           >
-            ✓ {toast}
+            {toastText(toast)}
           </motion.div>
         )}
       </AnimatePresence>
@@ -399,7 +356,8 @@ export function DeanInterventions() {
                 onClick={() =>
                   runAiAction(
                     `EduPulse AI is notifying advisor for ${selected.student}...`,
-                    `Advisor notified for ${selected.student}`
+                    `Advisor notified for ${selected.student}`,
+                    'POST', `/interventions/${selected.id}/actions`, { type: 'notify_advisor' }
                   )
                 }
                 className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium"
@@ -414,7 +372,8 @@ export function DeanInterventions() {
                 onClick={() =>
                   runAiAction(
                     'EduPulse AI is scheduling support meeting...',
-                    `Support meeting scheduled for ${selected.student}`
+                    `Support meeting scheduled for ${selected.student}`,
+                    'POST', `/interventions/${selected.id}/actions`, { type: 'schedule_meeting' }
                   )
                 }
                 className="flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium"
@@ -429,7 +388,8 @@ export function DeanInterventions() {
                 onClick={() =>
                   runAiAction(
                     'EduPulse AI is finalizing intervention plan...',
-                    `Plan completed for ${selected.student}`
+                    `Plan completed for ${selected.student}`,
+                    'PATCH', `/interventions/${selected.id}`, { status: 'completed' }
                   )
                 }
                 className="flex items-center gap-2 px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white text-sm font-medium"
@@ -444,5 +404,17 @@ export function DeanInterventions() {
         </AnimatePresence>
       </div>
     </motion.div>
+  );
+}
+
+
+export function DeanInterventions() {
+  const interventions = useResource(() => apiFetch<DeanIntervention[]>('/interventions?scope=institution&view=dean'), []);
+  const page = combineResources({ interventions });
+  return (
+    <PageResource resource={page} title="Intervention Center" subtitle="Institution-wide intervention plans"
+      emptyTitle="No intervention plans" renderEmpty>
+      {d => <DeanInterventionsView {...(d as { interventions: DeanIntervention[] })} />}
+    </PageResource>
   );
 }

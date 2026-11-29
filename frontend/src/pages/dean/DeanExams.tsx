@@ -5,10 +5,9 @@
 
 import { useState, useEffect } from 'react';
 import {
-  CheckCircle, XCircle, Eye, BarChart2, X, RefreshCw, Loader2,
+  CheckCircle,  Eye, BarChart2, X, RefreshCw, Loader2,
   AlertTriangle, TrendingDown, Users, Award, BookOpen, Activity,
-  Clock, Target,
-} from 'lucide-react';
+  Clock, Target } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
@@ -204,9 +203,8 @@ export function DeanExams() {
   const [filterStatus,  setFilterStatus]  = useState('all');
   const [filterDept,    setFilterDept]    = useState('all');
   const [searchQuery,   setSearchQuery]   = useState('');
-  const [toast,         setToast]         = useState<string | null>(null);
+  const [toast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3000); };
 
   const loadData = async () => {
     setLoading(true); setError(null);

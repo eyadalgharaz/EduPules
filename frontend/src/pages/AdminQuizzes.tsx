@@ -1,3 +1,4 @@
+// UNROUTED legacy page (DeanExams is the routed equivalent).
 // src/pages/AdminQuizzes.tsx
 // MODIFIED: Wired the "Create Quiz" button to the QuizBuilderModal.
 // All original quiz listing and filtering functionality preserved.
@@ -7,9 +8,14 @@ import { Plus, Edit, Trash2, Eye, Calendar, Clock } from 'lucide-react';
 import { QuizBuilderModal } from '../components/professor/QuizBuilderModal';
 import type { QuizDraft } from '../components/professor/QuizBuilderModal';
 
-// ─── Mock Data ────────────────────────────────────────────────────────────────
+import { apiFetch } from '../lib/api';
+import { persist, toastClass, toastText } from '../lib/contractAction';
+import { useResource, combineResources } from '../lib/useResource';
+import { PageResource } from '../components/ui/ResourceState';
 
-interface MockQuiz {
+// ─── Data: Team 1 · assessments — GET /api/v1/assessments?scope=institution ───
+
+interface QuizRow {
   id: string;
   title: string;
   course: string;
@@ -23,73 +29,8 @@ interface MockQuiz {
   submissions: number;
 }
 
-const initialQuizzes: MockQuiz[] = [
-  {
-    id: 'q1',
-    title: 'Advanced Algorithms Quiz #3',
-    course: 'CS301',
-    status: 'Published',
-    students: 120,
-    avgScore: 78.5,
-    duration: 60,
-    attempts: 2,
-    startDate: '2025-04-25',
-    endDate: '2025-04-30',
-    submissions: 118,
-  },
-  {
-    id: 'q2',
-    title: 'Linear Algebra Midterm',
-    course: 'MATH201',
-    status: 'Published',
-    students: 95,
-    avgScore: 72.3,
-    duration: 90,
-    attempts: 1,
-    startDate: '2025-05-05',
-    endDate: '2025-05-05',
-    submissions: 92,
-  },
-  {
-    id: 'q3',
-    title: 'Chemistry Lab Assessment',
-    course: 'CHEM101',
-    status: 'Draft',
-    students: 110,
-    avgScore: 0,
-    duration: 45,
-    attempts: 3,
-    startDate: '2025-05-10',
-    endDate: '2025-05-12',
-    submissions: 0,
-  },
-  {
-    id: 'q4',
-    title: 'Physics Concepts Quiz',
-    course: 'PHYS401',
-    status: 'Published',
-    students: 65,
-    avgScore: 81.2,
-    duration: 75,
-    attempts: 2,
-    startDate: '2025-04-20',
-    endDate: '2025-04-27',
-    submissions: 64,
-  },
-  {
-    id: 'q5',
-    title: 'Biology Fundamentals',
-    course: 'BIO301',
-    status: 'Archived',
-    students: 88,
-    avgScore: 79.8,
-    duration: 60,
-    attempts: 1,
-    startDate: '2025-03-15',
-    endDate: '2025-03-20',
-    submissions: 88,
-  },
-];
+// `initialQuizzes` — now loaded from Team 1 · Academic — GET /api/v1/assessments?scope=institution&view=admin
+
 
 // ─── Badge ────────────────────────────────────────────────────────────────────
 
@@ -108,20 +49,20 @@ function StatusBadge({ status }: { status: string }) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function AdminQuizzes() {
+function AdminQuizzesView({ initialQuizzes }: { initialQuizzes: QuizRow[] }) {
   const [filterStatus, setFilterStatus] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [quizzes, setQuizzes] = useState<MockQuiz[]>(initialQuizzes);
+  const [quizzes, setQuizzes] = useState<QuizRow[]>(initialQuizzes);
   const [showBuilder, setShowBuilder] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
 
   const handleSaveQuiz = (draft: QuizDraft) => {
-    const newQuiz: MockQuiz = {
+    const newQuiz: QuizRow = {
       id: `q-${Date.now()}`,
       title: draft.title || 'Untitled Quiz',
-      course: 'CS301',
+      course: '',
       status: draft.status === 'published' ? 'Published' : 'Draft',
       students: 0,
       avgScore: 0,
@@ -131,14 +72,13 @@ export function AdminQuizzes() {
       endDate: draft.deadline ? draft.deadline.split('T')[0] : new Date().toISOString().split('T')[0],
       submissions: 0,
     };
-    setQuizzes(prev => [newQuiz, ...prev]);
-    showToast(`Quiz "${newQuiz.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`);
-    setShowBuilder(false);
+    void persist(showToast, `Quiz "${newQuiz.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`, 'POST', '/assessments', draft)
+      .then(ok => { if (ok) { setQuizzes(prev => [newQuiz, ...prev]); setShowBuilder(false); } });
   };
 
   const handleDelete = (id: string, title: string) => {
-    setQuizzes(prev => prev.filter(q => q.id !== id));
-    showToast(`Deleted "${title}"`);
+    void persist(showToast, `Deleted "${title}"`, 'DELETE', `/assessments/${id}`)
+      .then(ok => { if (ok) setQuizzes(prev => prev.filter(q => q.id !== id)); });
   };
 
   const filtered = quizzes.filter((q) => {
@@ -155,8 +95,8 @@ export function AdminQuizzes() {
     <div className="space-y-6">
       {/* Toast */}
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium">
-          ✓ {toast}
+        <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium max-w-md`}>
+          {toastText(toast)}
         </div>
       )}
 
@@ -318,3 +258,14 @@ export function AdminQuizzes() {
   );
 }
 
+
+export function AdminQuizzes() {
+  const initialQuizzes = useResource(() => apiFetch<QuizRow[]>('/assessments?scope=institution&view=admin'), []);
+  const page = combineResources({ initialQuizzes });
+  return (
+    <PageResource resource={page} title="Quizzes" subtitle="All quizzes across the institution"
+      emptyTitle="No quizzes yet" renderEmpty>
+      {d => <AdminQuizzesView {...(d as { initialQuizzes: QuizRow[] })} />}
+    </PageResource>
+  );
+}

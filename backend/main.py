@@ -38,7 +38,7 @@ Fix v2.1.2:
     resolves correctly.
 """
 from app.api.career_roadmap import router as career_roadmap_router
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -58,6 +58,7 @@ from app.api import interventions as interventions_router
 from app.api import risk as risk_router
 from app.api import notifications as notifications_router
 from app.core.config import settings
+from app.api.auth import get_current_user
 from app.core.logging import setup_logging
 from app.db.database import engine, Base
 
@@ -69,9 +70,13 @@ logger = logging.getLogger(__name__)
 # ── Lifespan ───────────────────────────────────────────────────────────────
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("🚀 EduGuard AI Service starting up…")
-    Base.metadata.create_all(bind=engine)
-    logger.info("✅ Database tables verified")
+    logger.info("EduPules API starting up (environment=%s)…", settings.ENVIRONMENT)
+    settings.validate_for_production()
+    # Production never auto-creates tables and NEVER seeds data.
+    # Schema: Alembic (backend/alembic). Dev seeds: database/dev-seeds/ (manual, opt-in).
+    if settings.AUTO_CREATE_TABLES and settings.ENVIRONMENT.lower() != "production":
+        Base.metadata.create_all(bind=engine)
+        logger.info("AUTO_CREATE_TABLES=true → ORM tables created if missing (development only)")
     yield
     logger.info("🛑 EduGuard AI Service shutting down…")
 
@@ -215,7 +220,7 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
 
 
 # ── CORS ───────────────────────────────────────────────────────────────────
-_cors_origins = list({
+_cors_origins = list(set(settings.ALLOWED_ORIGINS)) if settings.ENVIRONMENT.lower() == "production" else list({
     *settings.ALLOWED_ORIGINS,
     "http://localhost:5173",
     "http://127.0.0.1:5173",
@@ -240,19 +245,24 @@ app.add_middleware(APIKeyMiddleware, api_key=settings.API_KEY)
 
 
 # ── Routers ────────────────────────────────────────────────────────────────
+# SECURITY: every domain router requires a valid JWT (router-level dependency).
+# Previously ai/*, v1 analytics, risk and parts of quizzes/interventions had no
+# auth at all. Fine-grained permission checks are Team 3's contract
+# (team-handoffs/shared/authentication-contract.json) and are added per route.
+_JWT = [Depends(get_current_user)]
 app.include_router(health.router,               prefix="",                         tags=["Health"])
 app.include_router(auth.router,                 prefix="/api/v1/auth",             tags=["Auth"])
-app.include_router(ai.router,                   prefix="/api/v1/ai",               tags=["AI Engine"])
+app.include_router(ai.router,                   prefix="/api/v1/ai",               tags=["AI Engine"], dependencies=_JWT)
 
 # analytics_extended is mounted FIRST so its routes take priority over the
 # legacy analytics stubs (FastAPI uses first-match routing).
-app.include_router(analytics_extended.router,   prefix="/api/v1/analytics",        tags=["Analytics Extended"])
-app.include_router(analytics.router,            prefix="/api/v1/analytics",        tags=["Analytics Legacy"])
+app.include_router(analytics_extended.router,   prefix="/api/v1/analytics",        tags=["Analytics Extended"], dependencies=_JWT)
+app.include_router(analytics.router,            prefix="/api/v1/analytics",        tags=["Analytics Legacy"], dependencies=_JWT)
 
-app.include_router(admin_panel.router,          prefix="/api/v1/admin-panel",      tags=["Admin Data Panel"])
-app.include_router(students_router.router,      prefix="/api/v1/students",         tags=["Students"])
-app.include_router(courses_router.router,       prefix="/api/v1/courses",          tags=["Courses"])
-app.include_router(career_roadmap_router,       prefix="/api/v1",                  tags=["Career Roadmap"])
+app.include_router(admin_panel.router,          prefix="/api/v1/admin-panel",      tags=["Admin Data Panel"], dependencies=_JWT)
+app.include_router(students_router.router,      prefix="/api/v1/students",         tags=["Students"], dependencies=_JWT)
+app.include_router(courses_router.router,       prefix="/api/v1/courses",          tags=["Courses"], dependencies=_JWT)
+app.include_router(career_roadmap_router,       prefix="/api/v1",                  tags=["Career Roadmap"], dependencies=_JWT)
 
 # ── Fix: mount existing routers under /api/v1/ai/... ──────────────────────
 #
@@ -267,17 +277,17 @@ app.include_router(career_roadmap_router,       prefix="/api/v1",               
 # existing routers a second time under the /api/v1/ai sub-prefix.
 # FastAPI supports multiple prefix registrations for the same router.
 #
-app.include_router(quizzes_router.router,       prefix="/api/v1/ai/quizzes",       tags=["Quizzes"])
-app.include_router(interventions_router.router, prefix="/api/v1/ai/interventions", tags=["Interventions"])
-app.include_router(risk_router.router,          prefix="/api/v1/ai/assess",        tags=["Risk (assess)"])
-app.include_router(notifications_router.router, prefix="/api/v1/ai/notifications", tags=["Notifications"])
+app.include_router(quizzes_router.router,       prefix="/api/v1/ai/quizzes",       tags=["Quizzes"], dependencies=_JWT)
+app.include_router(interventions_router.router, prefix="/api/v1/ai/interventions", tags=["Interventions"], dependencies=_JWT)
+app.include_router(risk_router.router,          prefix="/api/v1/ai/assess",        tags=["Risk (assess)"], dependencies=_JWT)
+app.include_router(notifications_router.router, prefix="/api/v1/ai/notifications", tags=["Notifications"], dependencies=_JWT)
 
 # AttendanceAPI calls /api/v1/ai/attendance and /api/v1/ai/attendance/student/:id
 # The risk router already exposes /student/:id/latest which covers the student
 # lookup; a dedicated attendance router is not present so we re-use the
 # analytics_extended router's attendance-summary for the list endpoint and
 # keep the student path consistent via risk.
-app.include_router(risk_router.router,          prefix="/api/v1/ai/attendance",    tags=["Attendance (risk proxy)"])
+app.include_router(risk_router.router,          prefix="/api/v1/ai/attendance",    tags=["Attendance (risk proxy)"], dependencies=_JWT)
 
 # ── Fix: /api/v1/students/stats/overview ──────────────────────────────────
 #
@@ -286,7 +296,7 @@ app.include_router(risk_router.router,          prefix="/api/v1/ai/attendance", 
 # returns the same KPI shape (total_students, at_risk_count, critical_count,
 # avg_gpa, attendance_rate, intervention_count), so we mount it there.
 #
-app.include_router(risk_router.router,          prefix="/api/v1/students/stats",   tags=["Students Stats"])
+app.include_router(risk_router.router,          prefix="/api/v1/students/stats",   tags=["Students Stats"], dependencies=_JWT)
 
 
 # ── Root ───────────────────────────────────────────────────────────────────

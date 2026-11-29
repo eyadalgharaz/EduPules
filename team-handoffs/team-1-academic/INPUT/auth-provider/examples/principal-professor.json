@@ -1,0 +1,32 @@
+{
+  "user_id": "00000000-0000-4000-8000-000000000015",
+  "legacy_user_id": null,
+  "email": "dev.professor@example.invalid",
+  "display_name": "DEV Professor",
+  "roles": [
+    "professor"
+  ],
+  "permissions": [
+    "academic.attendance.read",
+    "academic.attendance.record",
+    "academic.grades.enter",
+    "academic.grades.publish",
+    "academic.grades.read",
+    "academic.reports.generate",
+    "academic.structure.read",
+    "academic.students.read",
+    "ai.analytics.read",
+    "ai.risk.read",
+    "platform.announcements.publish",
+    "platform.messages.use",
+    "platform.notifications.send",
+    "platform.settings.read"
+  ],
+  "scopes": {
+    "department_ids": [
+      "00000000-0000-4000-8000-000000000201"
+    ]
+  },
+  "is_active": true,
+  "locale": "en"
+}

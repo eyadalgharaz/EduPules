@@ -10,27 +10,24 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { NewCourseModal, type NewCourseData } from '../../components/professor/NewCourseModal';
 import { QuizBuilderModal } from '../../components/professor/QuizBuilderModal';
 import { CourseDetail } from './CourseDetail';
-import { profCourses, type ProfCourse } from '../../lib/professorMockData';
+import type { ProfCourse } from '../../modules/academic/professorTypes';
+import { CourseViews, type CourseStat, type GradeBucketView } from '../../modules/academic/courseViews';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+import { persist, toastClass, toastText } from '../../lib/contractAction';
 
-// ─── Static data (same as original) ──────────────────────────────────────────
+// Data: Team 1 · course workspace (GET /me/teaching-courses, /stats, /grade-distribution)
 
-const courseStats = [
-  { course: 'CS301', enrolled: 32, avgGrade: 78, passRate: 91 },
-  { course: 'MATH201', enrolled: 28, avgGrade: 72, passRate: 85 },
-  { course: 'PHYS401', enrolled: 18, avgGrade: 81, passRate: 94 },
-  { course: 'CHEM101', enrolled: 45, avgGrade: 68, passRate: 80 },
-  { course: 'BIO301', enrolled: 22, avgGrade: 75, passRate: 88 },
-];
 
-const gradeDistribution = [
-  { grade: 'A (90-100)', count: 12 },
-  { grade: 'B (80-89)', count: 18 },
-  { grade: 'C (70-79)', count: 22 },
-  { grade: 'D (60-69)', count: 8 },
-  { grade: 'F (<60)', count: 5 },
-];
 
-export function MyCourses() {
+
+
+const avgOf = (xs: Array<number | null>) => {
+  const v = xs.filter((x): x is number => x !== null);
+  return v.length ? `${Math.round(v.reduce((a, b) => a + b, 0) / v.length)}%` : '—';
+};
+
+function MyCoursesView({ profCourses, courseStats, gradeDistribution }: { profCourses: ProfCourse[]; courseStats: CourseStat[]; gradeDistribution: GradeBucketView[] }) {
   const [search, setSearch] = useState('');
   const [courses, setCourses] = useState<ProfCourse[]>(profCourses);
   const [openCourse, setOpenCourse] = useState<ProfCourse | null>(null);
@@ -38,17 +35,18 @@ export function MyCourses() {
   const [showQuizBuilder, setShowQuizBuilder] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const handleNewCourse = (data: NewCourseData) => {
     const newCourse: ProfCourse = {
       ...data,
       id: `c-${Date.now()}`,
-      year: 2025,
+      year: new Date().getFullYear(),
       enrolled: 0,
     };
-    setCourses(prev => [...prev, newCourse]);
-    showToast(`Course "${data.name}" created successfully`);
+    // Persist first (Team 1 · POST /api/v1/courses); only then add it to the list.
+    void persist(showToast, `Course "${data.name}" created successfully`, 'POST', '/courses', data)
+      .then(ok => { if (ok) setCourses(prev => [...prev, newCourse]); });
   };
 
   const filteredCourses = courses.filter(c =>
@@ -64,8 +62,8 @@ export function MyCourses() {
   return (
     <div className="space-y-6">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium transition-all">
-          ✓ {toast}
+        <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium transition-all max-w-md`}>
+          {toastText(toast)}
         </div>
       )}
 
@@ -80,7 +78,7 @@ export function MyCourses() {
         <QuizBuilderModal
           onClose={() => setShowQuizBuilder(false)}
           onSave={(draft) => {
-            showToast(`Quiz "${draft.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`);
+            void persist(showToast, `Quiz "${draft.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`, 'POST', '/assessments', draft);
             setShowQuizBuilder(false);
           }}
         />
@@ -90,7 +88,7 @@ export function MyCourses() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">My Courses</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">Fall 2025 — {courses.length} active courses</p>
+          <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">{courses.length} active courses</p>
         </div>
         <div className="flex gap-2">
           <button
@@ -243,8 +241,8 @@ export function MyCourses() {
         {[
           { label: 'Total Students', value: courses.reduce((s, c) => s + (courseStats.find(x => x.course === c.code)?.enrolled ?? c.enrolled), 0), color: 'text-blue-600' },
           { label: 'Active Courses', value: courses.length, color: 'text-red-600' },
-          { label: 'Avg Pass Rate', value: `${Math.round(courseStats.reduce((s, c) => s + c.passRate, 0) / courseStats.length)}%`, color: 'text-emerald-600' },
-          { label: 'Avg Grade', value: `${Math.round(courseStats.reduce((s, c) => s + c.avgGrade, 0) / courseStats.length)}%`, color: 'text-amber-600' },
+          { label: 'Avg Pass Rate', value: avgOf(courseStats.map(c => c.passRate)), color: 'text-emerald-600' },
+          { label: 'Avg Grade', value: avgOf(courseStats.map(c => c.avgGrade)), color: 'text-amber-600' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 text-center">
             <p className={cn('text-2xl font-bold', color)}>{value}</p>
@@ -253,5 +251,18 @@ export function MyCourses() {
         ))}
       </div>
     </div>
+  );
+}
+
+
+export function MyCourses() {
+  const profCourses = useResource(() => CourseViews.myCourses(), []);
+  const courseStats = useResource(() => CourseViews.myCourseStats(), []);
+  const gradeDistribution = useResource(() => CourseViews.myGradeDistribution(), []);
+  const page = combineResources({ profCourses, courseStats, gradeDistribution });
+  return (
+    <PageResource resource={page} title="My Courses" subtitle="Your teaching courses" renderEmpty>
+      {d => <MyCoursesView {...(d as { profCourses: ProfCourse[]; courseStats: CourseStat[]; gradeDistribution: GradeBucketView[] })} />}
+    </PageResource>
   );
 }

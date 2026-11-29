@@ -110,7 +110,7 @@ async def get_current_user(
         raise exc
 
     user = db.query(User).filter(User.id == int(user_id)).first()
-    if not user:
+    if not user or user.is_active is False:
         raise exc
     return user
 
@@ -150,7 +150,19 @@ def _user_dict(user: User) -> dict:
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=UserResponse)
-def register(data: UserCreate, db: Session = Depends(get_db)):
+def register(
+    data: UserCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Create a user. SECURITY FIX: this endpoint used to be public and let
+    anyone self-register with role=admin. It now requires an authenticated
+    admin. Team 3 replaces it with POST /api/v1/users (auth-api-contract.yaml)."""
+    _role = current_user.role.value if hasattr(current_user.role, "value") else str(current_user.role)
+    if _role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    if data.role not in {"student", "professor", "advisor", "admin", "ta"}:
+        raise HTTPException(status_code=422, detail="Unknown role")
     if db.query(User).filter(User.email == data.email).first():
         raise HTTPException(status_code=400, detail="Email already registered")
     user = User(
@@ -171,7 +183,7 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
     """
     user = db.query(User).filter(User.email == body.email).first()
 
-    if not user or not verify_password(body.password, user.hashed_password):
+    if not user or user.is_active is False or not verify_password(body.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect email or password",

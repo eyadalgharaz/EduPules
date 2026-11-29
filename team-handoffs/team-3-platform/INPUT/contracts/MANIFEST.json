@@ -1,0 +1,31 @@
+{
+  "generated_by": "team-handoffs/tools/sync_contracts.py",
+  "do_not_edit": true,
+  "files": {
+    "authentication-contract.json": {
+      "source": "shared/authentication-contract.json",
+      "sha256": "8f7c7b22ceb5c3b5a00e49a7af23b34f6753a210ea3443fd2934647712d98ea3",
+      "version": "1.0.0"
+    },
+    "academic-entities.json": {
+      "source": "team-1-academic/OUTPUT/academic-entities.json",
+      "sha256": "87917b8625691292e8d23f820945699e0f33e1f96ceeafc8b514227126596c3a",
+      "version": "1.0.0"
+    },
+    "ai-event-contract.json": {
+      "source": "team-2-ai/OUTPUT/ai-event-contract.json",
+      "sha256": "8ad09e103c79dbab8173fd9447b4a5fb92b369702292af5f2255cec65dd213d6",
+      "version": "1.0.0"
+    },
+    "risk-prediction-output-schema.json": {
+      "source": "team-2-ai/OUTPUT/risk-prediction-output-schema.json",
+      "sha256": "64097cfc61cb78d340b6cf4409358f83e37961d09e989e7dcacf0b01f5d646c7",
+      "version": "1.0.0"
+    },
+    "shared-entities.json": {
+      "source": "shared/shared-entities.json",
+      "sha256": "566216200d4beb7a1005b0f130fda7fa1a6a3be61d5049db7af0d6be6f56b5b5",
+      "version": "1.0.0"
+    }
+  }
+}

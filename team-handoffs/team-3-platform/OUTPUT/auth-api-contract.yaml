@@ -1,0 +1,575 @@
+openapi: 3.1.0
+info:
+  title: EduPules Platform API (Team 3 — Platform, Security & Communication)
+  version: 1.0.0
+  description: |
+    Authentication, users, roles & permissions, sessions, institution settings,
+    notifications, announcements, messaging, audit logs and import/export jobs.
+    `x-status: implemented` = exists today (possibly on a legacy path noted in
+    `x-legacy-path`); `planned` = contract only, Team 3 implements it.
+    Errors follow team-handoffs/shared/api-standards.md §4.
+  x-owner: team-3-platform
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: auth
+  - name: users
+  - name: roles
+  - name: settings
+  - name: notifications
+  - name: announcements
+  - name: messages
+  - name: audit
+  - name: jobs
+paths:
+  /auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      security: []
+      x-status: implemented
+      x-legacy-note: current response is {success, data:{token, user}}; v1 target is TokenPair (+ refresh cookie)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200': { description: Signed in, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+  /auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      security: []
+      x-status: planned
+      description: Rotates the refresh token (cookie `edupules_refresh` or body). Reuse of a rotated token revokes the whole session family.
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, properties: { refresh_token: { type: string } } }
+      responses:
+        '200': { description: New token pair, content: { application/json: { schema: { $ref: '#/components/schemas/TokenPair' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      x-status: implemented
+      x-legacy-note: currently a no-op; v1 must revoke the session (platform.user_sessions.revoked_at)
+      responses:
+        '204': { description: Signed out }
+  /auth/me:
+    get:
+      tags: [auth]
+      operationId: getMe
+      x-status: implemented
+      x-legacy-note: current response {success, data:{id:int, role, ...profile}}; v1 returns Principal
+      responses:
+        '200': { description: Current principal, content: { application/json: { schema: { $ref: '#/components/schemas/Principal' } } } }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+  /auth/password-reset/request:
+    post:
+      tags: [auth]
+      operationId: requestPasswordReset
+      security: []
+      x-status: planned
+      description: Always returns 202 (no account enumeration). Sends a single-use token valid 30 minutes.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email], properties: { email: { type: string, format: email } } } } } }
+      responses:
+        '202': { description: Accepted }
+  /auth/password-reset/confirm:
+    post:
+      tags: [auth]
+      operationId: confirmPasswordReset
+      security: []
+      x-status: planned
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [token, new_password], properties: { token: { type: string }, new_password: { type: string, minLength: 12 } } } } } }
+      responses:
+        '204': { description: Password changed; all sessions revoked }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /auth/sessions:
+    get:
+      tags: [auth]
+      operationId: listMySessions
+      x-status: planned
+      responses:
+        '200': { description: Active sessions, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Session' } } } } } } }
+  /users:
+    get:
+      tags: [users]
+      operationId: listUsers
+      x-status: planned
+      x-permission: platform.users.read
+      parameters:
+        - { name: kind, in: query, schema: { type: string, enum: [staff, student, all] } }
+        - { name: role, in: query, schema: { type: string } }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Users, content: { application/json: { schema: { $ref: '#/components/schemas/UserPage' } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [users]
+      operationId: createUser
+      x-status: planned
+      x-permission: platform.users.manage
+      x-legacy-path: POST /auth/register (now admin-only)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserCreate' } } } }
+      responses:
+        '201': { description: Created (invitation e-mail sent), content: { application/json: { schema: { $ref: '#/components/schemas/UserIdentity' } } } }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /users/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [users]
+      operationId: getUser
+      x-status: planned
+      x-permission: platform.users.read (or self)
+      responses:
+        '200': { description: User, content: { application/json: { schema: { $ref: '#/components/schemas/UserIdentity' } } } }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [users]
+      operationId: updateUser
+      x-status: planned
+      x-permission: platform.users.manage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/UserUpdate' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/UserIdentity' } } } }
+  /users:batchGet:
+    post:
+      tags: [users]
+      operationId: batchGetUsers
+      x-status: planned
+      x-permission: platform.users.read (display fields only for other modules)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, maxItems: 200, items: { type: string, format: uuid } } } } } } }
+      responses:
+        '200': { description: Users, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/UserIdentity' } } } } } } }
+  /roles:
+    get:
+      tags: [roles]
+      operationId: listRoles
+      x-status: planned
+      x-permission: platform.roles.manage
+      responses:
+        '200': { description: Roles, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Role' } } } } } } }
+    post:
+      tags: [roles]
+      operationId: createRole
+      x-status: planned
+      x-permission: platform.roles.manage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+  /roles/{id}/permissions:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    put:
+      tags: [roles]
+      operationId: setRolePermissions
+      x-status: planned
+      x-permission: platform.roles.manage
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [permissions], properties: { permissions: { type: array, items: { type: string } } } } } } }
+      responses:
+        '200': { description: Updated role, content: { application/json: { schema: { $ref: '#/components/schemas/Role' } } } }
+  /permissions:
+    get:
+      tags: [roles]
+      operationId: listPermissions
+      x-status: planned
+      x-permission: platform.roles.manage
+      responses:
+        '200': { description: Permission catalogue (roles-permissions-contract.json), content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/Permission' } } } } } } }
+  /settings/{scope}:
+    parameters:
+      - { name: scope, in: path, required: true, schema: { type: string, enum: [institution, me] } }
+    get:
+      tags: [settings]
+      operationId: getSettings
+      x-status: planned
+      x-permission: platform.settings.read (institution) / self (me)
+      responses:
+        '200': { description: Settings document (institution-settings-schema.json), content: { application/json: { schema: { type: object } } } }
+    put:
+      tags: [settings]
+      operationId: updateSettings
+      x-status: planned
+      x-permission: platform.settings.manage (institution) / self (me)
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        '200': { description: Full updated document, content: { application/json: { schema: { type: object } } } }
+        '422': { $ref: '#/components/responses/ValidationFailed' }
+  /notifications:
+    get:
+      tags: [notifications]
+      operationId: listMyNotifications
+      x-status: implemented
+      x-legacy-path: GET /analytics/notifications
+      parameters:
+        - { name: unread, in: query, schema: { type: boolean } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Notifications, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPage' } } } }
+    post:
+      tags: [notifications]
+      operationId: sendNotification
+      x-status: planned
+      x-permission: platform.notifications.send
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationRequest' } } } }
+      responses:
+        '202': { description: Accepted, content: { application/json: { schema: { type: object, properties: { id: { type: string } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /notifications/{id}/read:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [notifications]
+      operationId: markNotificationRead
+      x-status: implemented
+      x-legacy-path: POST /analytics/notifications/{id}/read
+      responses:
+        '204': { description: Marked read }
+  /notifications/preferences:
+    get:
+      tags: [notifications]
+      operationId: getNotificationPreferences
+      x-status: planned
+      responses:
+        '200': { description: Preferences, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferences' } } } }
+    put:
+      tags: [notifications]
+      operationId: setNotificationPreferences
+      x-status: planned
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferences' } } } }
+      responses:
+        '200': { description: Saved, content: { application/json: { schema: { $ref: '#/components/schemas/NotificationPreferences' } } } }
+  /notifications/alert-audiences:
+    get:
+      tags: [notifications]
+      operationId: getAlertAudiences
+      x-status: planned
+      description: Recipient counts per automated alert type for the caller's courses (Professor → Communication → Alerts).
+      responses:
+        '200': { description: Counts, content: { application/json: { schema: { type: object, additionalProperties: { type: integer } } } } }
+  /announcements:
+    get:
+      tags: [announcements]
+      operationId: listAnnouncements
+      x-status: planned
+      x-legacy-path: GET /analytics/ta-announcements (teaching staff only)
+      parameters:
+        - { name: audience, in: query, schema: { type: string, enum: [me] } }
+        - { name: course_id, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Announcements, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Announcement' } } } } }
+    post:
+      tags: [announcements]
+      operationId: publishAnnouncement
+      x-status: planned
+      x-permission: platform.announcements.publish
+      x-legacy-path: POST /analytics/ta-announcements
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AnnouncementCreate' } } } }
+      responses:
+        '201': { description: Published, content: { application/json: { schema: { $ref: '#/components/schemas/Announcement' } } } }
+  /announcements/mark-all-read:
+    post:
+      tags: [announcements]
+      operationId: markAllAnnouncementsRead
+      x-status: planned
+      responses:
+        '204': { description: Done }
+  /calendar/events:
+    get:
+      tags: [announcements]
+      operationId: listCalendarEvents
+      x-status: planned
+      description: Institution calendar (Team 3) merged with academic dates published by Team 1 events.
+      responses:
+        '200': { description: Events, content: { application/json: { schema: { type: array, items: { type: object, required: [id, date, event, type], properties: { id: { type: string }, date: { type: string }, event: { type: string }, type: { type: string } } } } } } }
+  /messages/threads:
+    get:
+      tags: [messages]
+      operationId: listThreads
+      x-status: planned
+      x-permission: platform.messages.use
+      parameters:
+        - { name: include, in: query, schema: { type: string, enum: [messages] } }
+        - { name: view, in: query, schema: { type: string, enum: [inbox] } }
+      responses:
+        '200': { description: Threads, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Thread' } } } } }
+    post:
+      tags: [messages]
+      operationId: createThread
+      x-status: planned
+      x-permission: platform.messages.use
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { recipient_user_id: { type: string }, recipient_email: { type: string }, subject: { type: string }, body: { type: string }, context: { type: object } } } } } }
+      responses:
+        '201': { description: Created, content: { application/json: { schema: { $ref: '#/components/schemas/Thread' } } } }
+  /messages/threads/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [messages]
+      operationId: getThread
+      x-status: planned
+      responses:
+        '200': { description: Messages, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Message' } } } } }
+    post:
+      tags: [messages]
+      operationId: postMessage
+      x-status: planned
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string, maxLength: 8000 } } } } } }
+      responses:
+        '201': { description: Sent, content: { application/json: { schema: { $ref: '#/components/schemas/Message' } } } }
+  /messages/forum:
+    get:
+      tags: [messages]
+      operationId: listForumPosts
+      x-status: planned
+      parameters: [ { name: scope, in: query, schema: { type: string, enum: [my-courses] } } ]
+      responses:
+        '200': { description: Posts, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+  /audit-logs:
+    get:
+      tags: [audit]
+      operationId: listAuditLogs
+      x-status: planned
+      x-permission: platform.audit.read
+      parameters:
+        - { name: actor_id, in: query, schema: { type: string } }
+        - { name: entity_type, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+        - { name: to, in: query, schema: { type: string, format: date-time } }
+        - { $ref: '#/components/parameters/Page' }
+      responses:
+        '200': { description: Audit entries, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/AuditLog' } }, total: { type: integer } } } } } }
+  /import-jobs:
+    post:
+      tags: [jobs]
+      operationId: createImportJob
+      x-status: planned
+      x-permission: platform.imports.run
+      description: Upload CSV/XLSX; the owning module validates rows (Team 1 for students/grades/attendance). Dry-run supported.
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [type, file], properties: { type: { type: string, enum: [users, students, courses, sections, enrollments, grades, attendance] }, file: { type: string, format: binary }, dry_run: { type: boolean } } } } } }
+      responses:
+        '202': { description: Job accepted, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+  /export-jobs:
+    get:
+      tags: [jobs]
+      operationId: listExportJobs
+      x-status: planned
+      parameters: [ { name: type, in: query, schema: { type: string } } ]
+      responses:
+        '200': { description: Jobs, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Job' } } } } }
+    post:
+      tags: [jobs]
+      operationId: createExportJob
+      x-status: planned
+      x-permission: platform.exports.run
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type, format], properties: { type: { type: string }, format: { type: string, enum: [pdf, xlsx, csv, zip] }, params: { type: object } } } } } }
+      responses:
+        '202': { description: Job accepted, content: { application/json: { schema: { $ref: '#/components/schemas/Job' } } } }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+  responses:
+    Unauthenticated: { description: Missing/invalid token, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Forbidden: { description: Missing permission or scope, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    NotFound: { description: Not found, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    Conflict: { description: Conflict, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    ValidationFailed: { description: Validation failed, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    RateLimited: { description: Too many attempts, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: { type: array, items: { type: object } }
+            request_id: { type: string }
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string, minLength: 1 }
+        mfa_code: { type: string }
+    TokenPair:
+      type: object
+      required: [access_token, token_type, expires_in]
+      properties:
+        access_token: { type: string }
+        token_type: { type: string, const: Bearer }
+        expires_in: { type: integer }
+        refresh_token: { type: string }
+    Principal:
+      description: See team-handoffs/shared/authentication-contract.json#/$defs/Principal
+      type: object
+      required: [user_id, email, display_name, roles, permissions, scopes, is_active]
+      properties:
+        user_id: { type: string, format: uuid }
+        legacy_user_id: { type: [integer, 'null'] }
+        email: { type: string }
+        display_name: { type: string }
+        roles: { type: array, items: { type: string } }
+        permissions: { type: array, items: { type: string } }
+        scopes: { type: object }
+        is_active: { type: boolean }
+        locale: { type: string }
+    UserIdentity:
+      description: See user-identity-contract.json
+      type: object
+      required: [id, email, display_name, status, roles, created_at]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        display_name: { type: string }
+        status: { type: string, enum: [invited, active, disabled, locked] }
+        roles: { type: array, items: { type: object } }
+        created_at: { type: string, format: date-time }
+    UserPage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/UserIdentity' } }
+        page: { type: integer }
+        page_size: { type: integer }
+        total: { type: integer }
+    UserCreate:
+      type: object
+      required: [email, display_name, roles]
+      properties:
+        email: { type: string, format: email }
+        display_name: { type: string }
+        roles: { type: array, items: { type: object, required: [role_key], properties: { role_key: { type: string }, scope: { type: object } } } }
+        external_ref: { type: string, description: e.g. student number for Team 1 profile linking }
+    UserUpdate:
+      type: object
+      properties:
+        display_name: { type: string }
+        status: { type: string, enum: [active, disabled] }
+        roles: { type: array, items: { type: object } }
+    Role:
+      type: object
+      required: [key, name, permissions]
+      properties:
+        id: { type: string }
+        key: { type: string }
+        name: { type: string }
+        system: { type: boolean }
+        permissions: { type: array, items: { type: string } }
+    Permission:
+      type: object
+      required: [key, owner, description, scope_rule]
+      properties:
+        key: { type: string }
+        owner: { type: string }
+        description: { type: string }
+        scope_rule: { type: string }
+    Session:
+      type: object
+      properties:
+        id: { type: string }
+        created_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+        ip: { type: string }
+        user_agent: { type: string }
+        current: { type: boolean }
+    NotificationRequest:
+      description: See notification-event-contract.json#/$defs/NotificationRequest
+      type: object
+      required: [recipient, title, message, category]
+      properties:
+        recipient: { type: object }
+        title: { type: string }
+        message: { type: string }
+        category: { type: string }
+        priority: { type: string, enum: [low, medium, high] }
+        channels: { type: array, items: { type: string } }
+    NotificationPage:
+      type: object
+      properties:
+        total: { type: integer }
+        unread: { type: integer }
+        page: { type: integer }
+        notifications: { type: array, items: { type: object } }
+    NotificationPreferences:
+      type: object
+      properties:
+        channels: { type: object, additionalProperties: { type: boolean } }
+        categories: { type: object, additionalProperties: { type: boolean } }
+        quiet_hours: { type: object, properties: { start: { type: string }, end: { type: string } } }
+    Announcement:
+      type: object
+      required: [id, title, priority, date]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        body: { type: string }
+        section: { type: [string, 'null'] }
+        audience: { type: string }
+        priority: { type: string, enum: [low, medium, high] }
+        date: { type: string }
+        pinned: { type: boolean }
+    AnnouncementCreate:
+      type: object
+      required: [title, body, audience]
+      properties:
+        title: { type: string }
+        body: { type: string }
+        audience: { type: object, description: '{all} | {role} | {faculty_id} | {department_id} | {course_id} | {section_id}' }
+        status: { type: string, enum: [draft, published], default: published }
+        publish_at: { type: string, format: date-time }
+        expires_at: { type: string, format: date-time }
+    Thread:
+      type: object
+      properties:
+        id: { type: string }
+        participant_name: { type: string }
+        subject: { type: string }
+        last_message: { type: string }
+        last_at: { type: string, format: date-time }
+        unread: { type: integer }
+    Message:
+      type: object
+      properties:
+        id: { type: string }
+        sender_name: { type: string }
+        body: { type: string }
+        sent_at: { type: string, format: date-time }
+        mine: { type: boolean }
+    AuditLog:
+      type: object
+      properties:
+        id: { type: string }
+        occurred_at: { type: string, format: date-time }
+        actor_id: { type: [string, 'null'] }
+        action: { type: string }
+        entity_type: { type: string }
+        entity_id: { type: string }
+        before: { type: [object, 'null'] }
+        after: { type: [object, 'null'] }
+        ip: { type: [string, 'null'] }
+        request_id: { type: [string, 'null'] }
+    Job:
+      type: object
+      required: [id, type, status]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        status: { type: string, enum: [queued, running, succeeded, failed, cancelled] }
+        created_at: { type: string, format: date-time }
+        finished_at: { type: [string, 'null'], format: date-time }
+        result_url: { type: [string, 'null'] }
+        errors: { type: array, items: { type: object } }

@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/user-identity-contract.json",
+  "title": "UserIdentity",
+  "description": "A person who can sign in to EduPules. Owned by Team 3 (platform.users). Academic membership (student/staff profile) is NOT part of identity — it is owned by Team 1 and linked by user_id.",
+  "x-contract": {
+    "name": "user-identity-contract",
+    "version": "1.0.0",
+    "owner": "team-3-platform",
+    "consumers": ["team-1-academic", "team-2-ai", "frontend"],
+    "canonical_path": "team-handoffs/team-3-platform/OUTPUT/user-identity-contract.json",
+    "endpoints": {
+      "get": "GET /api/v1/users/{id} → UserIdentity (permission platform.users.read, or self)",
+      "batch": "POST /api/v1/users:batchGet {ids: [uuid]} → {items: UserIdentity[]} (max 200) — for consumers that need display names",
+      "me": "GET /api/v1/auth/me → Principal (see authentication-contract.json)"
+    },
+    "privacy": "Consumers must not persist copies of email/phone; store only user_id and resolve at read time."
+  },
+  "type": "object",
+  "required": ["id", "email", "display_name", "status", "roles", "created_at"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "legacy_id": { "type": ["integer", "null"], "description": "deprecated; integer users.id of the legacy schema" },
+    "email": { "type": "string", "format": "email" },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "given_name": { "type": ["string", "null"] },
+    "family_name": { "type": ["string", "null"] },
+    "display_name_ar": { "type": ["string", "null"], "description": "optional localized name" },
+    "avatar_url": { "type": ["string", "null"], "format": "uri" },
+    "locale": { "type": "string", "default": "en", "examples": ["en", "ar"] },
+    "status": { "type": "string", "enum": ["invited", "active", "disabled", "locked"] },
+    "roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["role_key"],
+        "properties": {
+          "role_key": { "type": "string", "examples": ["super_admin", "institution_admin", "dean", "department_head", "professor", "teaching_assistant", "academic_advisor", "student"] },
+          "scope": {
+            "type": "object",
+            "properties": {
+              "faculty_id": { "type": ["string", "null"], "format": "uuid" },
+              "department_id": { "type": ["string", "null"], "format": "uuid" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "last_login_at": { "type": ["string", "null"], "format": "date-time" },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "examples": [
+    {
+      "id": "00000000-0000-4000-8000-000000000101",
+      "legacy_id": null,
+      "email": "dev.professor@example.invalid",
+      "display_name": "DEV Professor One",
+      "given_name": "DEV",
+      "family_name": "Professor One",
+      "display_name_ar": null,
+      "avatar_url": null,
+      "locale": "en",
+      "status": "active",
+      "roles": [{ "role_key": "professor", "scope": { "faculty_id": null, "department_id": "00000000-0000-4000-8000-0000000d0001" } }],
+      "last_login_at": null,
+      "created_at": "2026-09-01T08:00:00Z",
+      "updated_at": null
+    }
+  ]
+}

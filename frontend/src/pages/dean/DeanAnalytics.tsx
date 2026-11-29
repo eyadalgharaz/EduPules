@@ -1,8 +1,11 @@
+// DATA: Team 2 · AI — see team-handoffs/team-2-ai/OUTPUT/ai-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/dean/DeanAnalytics.tsx
 // UPGRADE: Replaced deanDepartments mock import with live data from
 //          GET /api/v1/analytics/departments for the radar chart.
-//          Forecast & prediction charts remain illustrative (no historical
-//          time-series endpoint exists yet) but are clearly labelled as such.
+//          Forecasts/predictions now come from Team 2 contracts
+//          (GET /ai/forecast/gpa?by=department, GET /ai/forecast/at-risk?by=department,
+//          GET /ai/insights/institution). The former "+15%" estimate was invented.
 
 import { useState, useEffect } from 'react';
 import { Brain, TrendingDown, TrendingUp, AlertTriangle, Lightbulb, Loader2 } from 'lucide-react';
@@ -10,7 +13,14 @@ import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer,
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, BarChart, Bar, Legend,
 } from 'recharts';
-import { AnalyticsExtAPI } from '../../lib/api';
+import { AnalyticsExtAPI, apiFetch } from '../../lib/api';
+
+interface AtRiskForecast { dept: string; current: number; predicted: number; change: number }
+
+import { AIViews } from '../../modules/ai/views';
+import type * as VM_ai from '../../modules/ai/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 // ── Shape from GET /api/v1/analytics/departments ──────────────────────────────
 interface ApiDepartment {
@@ -24,30 +34,21 @@ interface ApiDepartment {
   course_count: number;
 }
 
-// ── Static illustrative predictions (clearly labelled in UI) ─────────────────
-const aiRecommendations = [
-  { icon: '🚨', title: 'Urgent: Mathematics Intervention', desc: 'Predicted 21% increase in at-risk students next semester. Recommend mandatory tutoring program.', confidence: 91, type: 'critical' as const },
-  { icon: '📚', title: 'Curriculum Review: Real Analysis', desc: 'MATH301 consistently shows >40% failure rate. Syllabus redesign recommended.', confidence: 87, type: 'warning' as const },
-  { icon: '🏆', title: 'Scale Biology Success Model', desc: "Biology department's mentorship model shows best outcomes. Propose college-wide adoption.", confidence: 83, type: 'success' as const },
-  { icon: '👥', title: 'Instructor Development Program', desc: '2 instructors below threshold. Structured development plan could improve outcomes by 15%.', confidence: 78, type: 'warning' as const },
-];
+// `aiRecommendations` — now loaded from Team 2 · AI — GET /api/v1/ai/insights/institution
 
-// ── GPA forecast (illustrative — replace when a real forecast endpoint exists) ─
-const forecastGpa = [
-  { semester: 'S1 2024', cs: 3.2, math: 2.9, physics: 3.0, bio: 3.4 },
-  { semester: 'S2 2024', cs: 3.15, math: 2.85, physics: 2.95, bio: 3.38 },
-  { semester: 'S1 2025', cs: 3.1, math: 2.8, physics: 2.9, bio: 3.3 },
-  { semester: 'S2 2025*', cs: 3.05, math: 2.7, physics: 2.85, bio: 3.35 },
-];
 
-export function DeanAnalytics() {
+// `forecastGpa` — now loaded from Team 2 · AI — GET /api/v1/ai/forecast/gpa?by=department
+
+
+function DeanAnalyticsView({ aiRecommendations, forecastGpa, atRiskForecast }: { atRiskForecast: AtRiskForecast[]; aiRecommendations: VM_ai.InstitutionRecommendation[]; forecastGpa: VM_ai.DepartmentGpaForecast[] }) {
   const [departments, setDepartments] = useState<ApiDepartment[]>([]);
   const [loading, setLoading]         = useState(true);
+  const [deptError, setDeptError]     = useState<string | null>(null);
 
   useEffect(() => {
     AnalyticsExtAPI.departments()
       .then(data => setDepartments(data.departments ?? []))
-      .catch(() => { /* silently show empty radar */ })
+      .catch((e: unknown) => setDeptError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
   }, []);
 
@@ -60,13 +61,8 @@ export function DeanAnalytics() {
     'Risk Mgmt': d.student_count > 0 ? Math.round((1 - d.at_risk / d.student_count) * 100) : 100,
   }));
 
-  // Build at-risk prediction from real current data (current column is live; predicted is +15% illustrative)
-  const nextSemesterPredictions = departments.map(d => ({
-    dept:      d.short_name || d.name.slice(0, 4).toUpperCase(),
-    current:   d.at_risk,
-    predicted: Math.round(d.at_risk * 1.15),
-    change:    Math.round(d.at_risk * 0.15),
-  }));
+  // At-risk forecast per department from Team 2 (no client-side multiplier).
+  const nextSemesterPredictions = atRiskForecast;
 
   return (
     <div className="space-y-5">
@@ -116,7 +112,7 @@ export function DeanAnalytics() {
             <AlertTriangle className="w-4 h-4 text-orange-500" /> At-Risk Prediction — Next Semester
           </h3>
           <p className="text-xs text-neutral-400 mb-4">
-            Current (live DB) vs. Predicted (+15% model estimate) at-risk students by department
+            Current vs. model-predicted at-risk students by department
           </p>
           {loading ? (
             <div className="h-56 flex items-center justify-center">
@@ -144,7 +140,8 @@ export function DeanAnalytics() {
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white mb-1 flex items-center gap-2">
             <TrendingDown className="w-4 h-4 text-red-500" /> GPA Forecast by Department
           </h3>
-          <p className="text-xs text-neutral-400 mb-4">Historical + predicted (S2 2025* = forecast)</p>
+          <p className="text-xs text-neutral-400 mb-4">Historical + predicted (from the AI forecast service)</p>
+          {deptError && <p role="alert" className="text-xs text-red-600 mb-2">Departments failed to load: {deptError}</p>}
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={forecastGpa}>
@@ -187,5 +184,19 @@ export function DeanAnalytics() {
         )}
       </div>
     </div>
+  );
+}
+
+
+export function DeanAnalytics() {
+  const aiRecommendations = useResource(() => AIViews.institutionRecommendations(), []);
+  const forecastGpa = useResource(() => AIViews.departmentGpaForecast(), []);
+  const atRiskForecast = useResource(() => apiFetch<AtRiskForecast[]>('/ai/forecast/at-risk?by=department'), []);
+  const page = combineResources({ aiRecommendations, forecastGpa, atRiskForecast });
+  return (
+    <PageResource resource={page} title="Analytics" subtitle="AI insights and forecasts"
+      emptyTitle="No AI insights yet" renderEmpty>
+      {d => <DeanAnalyticsView {...(d as { atRiskForecast: AtRiskForecast[]; aiRecommendations: VM_ai.InstitutionRecommendation[]; forecastGpa: VM_ai.DepartmentGpaForecast[] })} />}
+    </PageResource>
   );
 }

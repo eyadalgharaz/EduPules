@@ -1,0 +1,124 @@
+@startuml EduPules_ClassDiagram
+' Source of truth: backend/app/models/models.py, database/001_schema.sql, backend/app/ai/risk_model_v2.py
+' Advisor = the Advisor profile table (teaching_assistants). Admin = User with role 'admin' (no separate class).
+hide empty methods
+class User {
+  id: int
+  name: str
+  email: str
+  hashed_password: str
+  role: UserRole
+  is_active: bool
+}
+class Notification {
+  title: str
+  type: NotificationType
+  priority: Priority
+  read: bool
+}
+class Student {
+  user_id: int
+  student_number: str
+  major: str
+  year: int
+  gpa: float
+}
+class Professor {
+  user_id: int
+  title: str
+  specialization: str
+}
+class Advisor {
+  user_id: int
+  professor_id: int
+  department_id: int
+}
+class Course {
+  code: str
+  name: str
+  credits: int
+  semester: str
+  professor_id: int
+}
+class Enrollment {
+  status: str
+  grade: float
+  letter_grade: str
+}
+class Attendance {
+  date: date
+  status: AttendanceStatus
+}
+class Quiz {
+  title: str
+  status: str
+  attempts_limit: int
+  created_by: int
+}
+class QuizSubmission {
+  score: float
+  max_score: float
+  attempt_number: int
+  graded_by: int
+}
+class RiskAssessment {
+  risk_level: RiskLevel
+  probability: float
+  dropout_probability: float
+  trend: str
+}
+class InterventionPlan {
+  title: str
+  status: InterventionStatus
+  priority: Priority
+  deadline: datetime
+}
+class InterventionAction {
+  description: str
+  completed: bool
+  due_date: datetime
+}
+class RiskPredictionModelV2 <<service>> { WEIGHTS: dict
+  THRESHOLDS: dict
+  +predict(f): RiskPrediction
+  +simulate(f, changes): dict
+}
+User "1" -- "0..*" Notification
+User "1" -- "0..1" Student
+User "1" -- "0..1" Professor
+User "1" -- "0..1" Advisor
+Professor "0..1" -- "0..*" Advisor
+Professor "1" -- "0..*" Course
+Course "1" -- "0..*" Quiz
+Quiz "1" -- "0..*" QuizSubmission
+Student "1" -- "0..*" QuizSubmission
+Student "1" -- "0..*" Enrollment
+Course "1" -- "0..*" Enrollment
+Student "1" -- "0..*" Attendance
+Course "1" -- "0..*" Attendance
+Student "1" -- "0..*" RiskAssessment
+Student "1" -- "0..*" InterventionPlan
+InterventionPlan "1" *-- "0..*" InterventionAction
+package "Proposed design (not yet implemented)" #F5F7FF {
+  class AcademicImprovementPlan <<proposed>> {
+  student: Student
+  advisor: Advisor
+  target_cgpa: float
+  status: PlanStatus
+  +submit()
+  +approve()
+  +requestChanges()
+}
+  class CourseRecommendation <<proposed>> {
+  course: Course
+  reason: str
+  priority: int
+}
+  class PlanSimulation <<proposed>> {
+  scenario: dict
+  projected_cgpa: float
+}
+  AcademicImprovementPlan "1" *-- "1..*" CourseRecommendation
+  AcademicImprovementPlan "1" *-- "0..*" PlanSimulation
+}
+@enduml

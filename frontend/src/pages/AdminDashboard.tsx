@@ -9,12 +9,10 @@ import {
   Users, TrendingUp, AlertTriangle, Activity,
   ArrowUpRight, ArrowDownRight, RefreshCw, Loader2,
   GraduationCap, BookOpen, Bell, ShieldAlert, CheckCircle,
-  TrendingDown, Zap, BarChart2, Clock, XCircle,
-} from 'lucide-react';
+    BarChart2 } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, AreaChart, Area, Legend,
-} from 'recharts';
+  PieChart, Pie, Cell,   Legend } from 'recharts';
 import { cn } from '../lib/utils';
 
 // ── API ───────────────────────────────────────────────────────────────────────

@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/academic-regulations-template.json",
+  "title": "AcademicRegulation",
+  "description": "Configurable academic rules of one program/faculty (academic.academic_regulations.document). Different universities use different scales, credit rules and attendance policies — nothing here may be hardcoded in code. The example is a TEMPLATE for configuration, not institutional data.",
+  "x-contract": {
+    "name": "academic-regulations-template",
+    "version": "1.0.0",
+    "owner": "team-1-academic",
+    "consumers": ["team-2-ai (via calculation contract only)", "frontend (display)"],
+    "endpoints": {
+      "list": "GET /api/v1/academic/regulations",
+      "get": "GET /api/v1/academic/regulations/{id}",
+      "for_student": "GET /api/v1/students/{id}/regulation"
+    },
+    "versioning": "A regulation is immutable once applied to grades; changes create a new regulation version with effective_from. Students keep the version of their cohort unless migrated explicitly."
+  },
+  "type": "object",
+  "required": ["id", "code", "name", "version", "effective_from", "applies_to", "grading", "gpa", "credits", "attendance", "progression"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string" },
+    "code": { "type": "string" },
+    "name": { "type": "string" },
+    "version": { "type": "integer", "minimum": 1 },
+    "effective_from": { "type": "string", "format": "date" },
+    "applies_to": {
+      "type": "object",
+      "properties": {
+        "faculty_ids": { "type": "array", "items": { "type": "string" } },
+        "program_ids": { "type": "array", "items": { "type": "string" } },
+        "admission_terms_from": { "type": ["string", "null"] }
+      }
+    },
+    "grading": {
+      "type": "object",
+      "required": ["scale", "passing_score", "rounding"],
+      "properties": {
+        "scale": {
+          "type": "array",
+          "description": "Ordered from highest. A score s maps to the first band with s >= min_score.",
+          "items": {
+            "type": "object",
+            "required": ["letter", "min_score", "points", "counts_in_gpa", "passing"],
+            "properties": {
+              "letter": { "type": "string" },
+              "min_score": { "type": "number", "minimum": 0, "maximum": 100 },
+              "points": { "type": "number", "minimum": 0 },
+              "counts_in_gpa": { "type": "boolean" },
+              "passing": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          },
+          "minItems": 2
+        },
+        "special_grades": {
+          "type": "array",
+          "description": "Non-score outcomes (W, I, P/F, absent from final…)",
+          "items": {
+            "type": "object",
+            "required": ["code", "counts_in_gpa", "earns_credit"],
+            "properties": {
+              "code": { "type": "string" },
+              "label": { "type": "string" },
+              "points": { "type": ["number", "null"] },
+              "counts_in_gpa": { "type": "boolean" },
+              "earns_credit": { "type": "boolean" }
+            }
+          }
+        },
+        "passing_score": { "type": "number" },
+        "final_exam_min_score": { "type": ["number", "null"], "description": "minimum % on the final exam regardless of total (null = none)" },
+        "rounding": {
+          "type": "object",
+          "required": ["course_score_decimals", "gpa_decimals", "mode"],
+          "properties": {
+            "course_score_decimals": { "type": "integer", "minimum": 0, "maximum": 2 },
+            "gpa_decimals": { "type": "integer", "minimum": 2, "maximum": 3 },
+            "mode": { "type": "string", "enum": ["half_up", "half_even", "truncate"] }
+          }
+        }
+      }
+    },
+    "gpa": {
+      "type": "object",
+      "required": ["max_points", "repeat_policy"],
+      "properties": {
+        "max_points": { "type": "number", "examples": [4.0, 5.0] },
+        "repeat_policy": { "type": "string", "enum": ["latest_attempt", "best_attempt", "all_attempts", "average_attempts"] },
+        "repeat_grade_cap": { "type": ["string", "null"], "description": "highest letter allowed on a repeated course (e.g. 'B')" },
+        "include_transfer_credits": { "type": "boolean", "default": false }
+      }
+    },
+    "credits": {
+      "type": "object",
+      "required": ["degree_total", "max_per_semester", "min_per_semester"],
+      "properties": {
+        "degree_total": { "type": "number" },
+        "max_per_semester": { "type": "number" },
+        "min_per_semester": { "type": "number" },
+        "max_per_semester_by_cgpa": {
+          "type": "array",
+          "items": { "type": "object", "required": ["cgpa_below", "max_credits"], "properties": { "cgpa_below": { "type": "number" }, "max_credits": { "type": "number" } } }
+        },
+        "summer_max": { "type": ["number", "null"] }
+      }
+    },
+    "attendance": {
+      "type": "object",
+      "required": ["warning_absence_pct", "deprivation_absence_pct", "late_counts_as"],
+      "properties": {
+        "warning_absence_pct": { "type": "number", "description": "first warning threshold (% of sessions)" },
+        "second_warning_absence_pct": { "type": ["number", "null"] },
+        "deprivation_absence_pct": { "type": "number", "description": "barred from final exam" },
+        "late_counts_as": { "type": "number", "description": "fraction of an absence a 'late' counts as (0 = present)" },
+        "excused_counts": { "type": "boolean", "default": false }
+      }
+    },
+    "progression": {
+      "type": "object",
+      "properties": {
+        "levels": {
+          "type": "array",
+          "items": { "type": "object", "required": ["level", "min_earned_credits"], "properties": { "level": { "type": "integer" }, "min_earned_credits": { "type": "number" } } }
+        },
+        "standing": {
+          "type": "array",
+          "description": "Evaluated top-down; first match wins",
+          "items": { "type": "object", "required": ["status", "cgpa_below"], "properties": { "status": { "enum": ["dismissal", "probation", "warning", "good"] }, "cgpa_below": { "type": ["number", "null"] }, "consecutive_terms": { "type": ["integer", "null"] } } }
+        },
+        "graduation_min_cgpa": { "type": "number" },
+        "honors": { "type": "array", "items": { "type": "object", "properties": { "label": { "type": "string" }, "min_cgpa": { "type": "number" } } } }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "00000000-0000-4000-8000-00000000f001",
+      "code": "TEMPLATE-4PT-CREDIT-HOURS",
+      "name": "TEMPLATE — 4.0 scale credit-hour regulation (replace with the institution's real bylaws)",
+      "version": 1,
+      "effective_from": "2026-09-01",
+      "applies_to": { "faculty_ids": [], "program_ids": [], "admission_terms_from": null },
+      "grading": {
+        "scale": [
+          { "letter": "A+", "min_score": 97, "points": 4.0, "counts_in_gpa": true, "passing": true },
+          { "letter": "A",  "min_score": 93, "points": 4.0, "counts_in_gpa": true, "passing": true },
+          { "letter": "A-", "min_score": 89, "points": 3.7, "counts_in_gpa": true, "passing": true },
+          { "letter": "B+", "min_score": 84, "points": 3.3, "counts_in_gpa": true, "passing": true },
+          { "letter": "B",  "min_score": 80, "points": 3.0, "counts_in_gpa": true, "passing": true },
+          { "letter": "B-", "min_score": 76, "points": 2.7, "counts_in_gpa": true, "passing": true },
+          { "letter": "C+", "min_score": 73, "points": 2.3, "counts_in_gpa": true, "passing": true },
+          { "letter": "C",  "min_score": 70, "points": 2.0, "counts_in_gpa": true, "passing": true },
+          { "letter": "C-", "min_score": 67, "points": 1.7, "counts_in_gpa": true, "passing": true },
+          { "letter": "D+", "min_score": 64, "points": 1.3, "counts_in_gpa": true, "passing": true },
+          { "letter": "D",  "min_score": 60, "points": 1.0, "counts_in_gpa": true, "passing": true },
+          { "letter": "F",  "min_score": 0,  "points": 0.0, "counts_in_gpa": true, "passing": false }
+        ],
+        "special_grades": [
+          { "code": "W", "label": "Withdrawn", "points": null, "counts_in_gpa": false, "earns_credit": false },
+          { "code": "I", "label": "Incomplete", "points": null, "counts_in_gpa": false, "earns_credit": false },
+          { "code": "P", "label": "Pass (pass/fail course)", "points": null, "counts_in_gpa": false, "earns_credit": true }
+        ],
+        "passing_score": 60,
+        "final_exam_min_score": 30,
+        "rounding": { "course_score_decimals": 0, "gpa_decimals": 2, "mode": "half_up" }
+      },
+      "gpa": { "max_points": 4.0, "repeat_policy": "latest_attempt", "repeat_grade_cap": "B+", "include_transfer_credits": false },
+      "credits": {
+        "degree_total": 132,
+        "max_per_semester": 19,
+        "min_per_semester": 12,
+        "max_per_semester_by_cgpa": [ { "cgpa_below": 2.0, "max_credits": 12 }, { "cgpa_below": 3.0, "max_credits": 18 } ],
+        "summer_max": 9
+      },
+      "attendance": { "warning_absence_pct": 15, "second_warning_absence_pct": 20, "deprivation_absence_pct": 25, "late_counts_as": 0.5, "excused_counts": false },
+      "progression": {
+        "levels": [ { "level": 1, "min_earned_credits": 0 }, { "level": 2, "min_earned_credits": 33 }, { "level": 3, "min_earned_credits": 66 }, { "level": 4, "min_earned_credits": 99 } ],
+        "standing": [
+          { "status": "dismissal", "cgpa_below": 2.0, "consecutive_terms": 4 },
+          { "status": "probation", "cgpa_below": 2.0, "consecutive_terms": 1 },
+          { "status": "warning", "cgpa_below": 2.3, "consecutive_terms": null },
+          { "status": "good", "cgpa_below": null, "consecutive_terms": null }
+        ],
+        "graduation_min_cgpa": 2.0,
+        "honors": [ { "label": "Honors", "min_cgpa": 3.5 } ]
+      }
+    }
+  ]
+}

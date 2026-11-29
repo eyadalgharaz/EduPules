@@ -28,3 +28,17 @@ npm-debug.log*
 # Database
 *.db
 *.sqlite3
+
+# Environment files (templates are *.env.example and ARE committed)
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+frontend/.env.local
+
+# Python
+backend/venv/
+.pytest_cache/
+
+# Generated
+team-handoffs/**/__pycache__/

@@ -1,6 +1,12 @@
+// DATA: Team 3 (staff identities) — GET /api/v1/users?kind=staff&include=performance. Previously 8 invented staff members.
 import { useState } from 'react';
 import { Star, Users, ClipboardList, TrendingUp, AlertTriangle, Mail } from 'lucide-react';
 import { cn } from '../../lib/utils';
+
+import { apiFetch } from '../../lib/api';
+import { persist, toastClass, toastText } from '../../lib/contractAction';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 type AdminStaff = {
   id: number;
@@ -14,16 +20,8 @@ type AdminStaff = {
   avgPerformanceRate: number;
 };
 
-const adminStaff: AdminStaff[] = [
-  { id: 1, name: 'Mr. Ahmed Hassan',   title: 'Registrar Officer',         department: 'Student Affairs',  tasks: 42, requests: 156, rating: 4.6, performanceRate: 91, avgPerformanceRate: 82 },
-  { id: 2, name: 'Ms. Sara Mohamed',   title: 'Academic Coordinator',      department: 'Academic Affairs', tasks: 38, requests: 129, rating: 4.4, performanceRate: 87, avgPerformanceRate: 82 },
-  { id: 3, name: 'Mr. Omar Adel',      title: 'IT Support Officer',        department: 'IT Department',    tasks: 51, requests: 184, rating: 4.2, performanceRate: 82, avgPerformanceRate: 82 },
-  { id: 4, name: 'Ms. Nada Ali',       title: 'Finance Officer',           department: 'Finance',          tasks: 29, requests: 97,  rating: 4.5, performanceRate: 89, avgPerformanceRate: 82 },
-  { id: 5, name: 'Mr. Karim Youssef',  title: 'HR Specialist',             department: 'Human Resources',  tasks: 34, requests: 88,  rating: 3.8, performanceRate: 63, avgPerformanceRate: 82 },
-  { id: 6, name: 'Ms. Mariam Adel',    title: 'Library Administrator',     department: 'Library',          tasks: 27, requests: 72,  rating: 4.1, performanceRate: 76, avgPerformanceRate: 82 },
-  { id: 7, name: 'Mr. Youssef Samir',  title: 'Admissions Officer',        department: 'Admissions',       tasks: 45, requests: 142, rating: 3.6, performanceRate: 61, avgPerformanceRate: 82 },
-  { id: 8, name: 'Ms. Rana Hany',      title: 'Quality Assurance Officer', department: 'Quality Unit',     tasks: 31, requests: 65,  rating: 4.7, performanceRate: 93, avgPerformanceRate: 82 },
-];
+// `adminStaff` — now loaded from Team 3 · Platform — GET /api/v1/users?kind=staff&include=performance (staff directory; performance metrics from HR/quality systems)
+
 
 function PerformanceBar({ value, avg }: { value: number; avg: number }) {
   const isBelow = value < 65;
@@ -95,14 +93,14 @@ function AdminStaffCard({ staff, onToast }: { staff: AdminStaff; onToast: (msg: 
 
       <div className="mt-3 flex gap-2">
         <button
-          onClick={() => onToast(`Email sent to ${staff.name}`)}
+          onClick={() => void persist(onToast, `Message sent to ${staff.name}`, 'POST', '/messages/threads', { recipient_user_id: staff.id })}
           className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-neutral-600 dark:text-neutral-300 bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 rounded-lg transition-colors"
         >
           <Mail className="w-3.5 h-3.5" /> Contact
         </button>
         {needsSupport && (
           <button
-            onClick={() => onToast(`Support plan initiated for ${staff.name}`)}
+            onClick={() => void persist(onToast, `Support plan initiated for ${staff.name}`, 'POST', `/users/${staff.id}/support-plans`, {})}
             className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs font-medium text-white bg-pink-600 hover:bg-pink-700 rounded-lg transition-colors"
           >
             <TrendingUp className="w-3.5 h-3.5" /> Support Plan
@@ -113,7 +111,7 @@ function AdminStaffCard({ staff, onToast }: { staff: AdminStaff; onToast: (msg: 
   );
 }
 
-export function DeanAdminStaff() {
+function DeanAdminStaffView({ adminStaff }: { adminStaff: AdminStaff[] }) {
   const [toast, setToast] = useState<string | null>(null);
   const [view, setView]   = useState<'cards' | 'table'>('cards');
 
@@ -128,8 +126,7 @@ export function DeanAdminStaff() {
   return (
     <div className="space-y-5">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium">
-          ✓ {toast}
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium max-w-md`}>{toastText(toast)}
         </div>
       )}
 
@@ -237,3 +234,15 @@ export function DeanAdminStaff() {
 }
 
 export default DeanAdminStaff;
+
+
+export function DeanAdminStaff() {
+  const adminStaff = useResource(() => apiFetch<AdminStaff[]>('/users?kind=staff&include=performance'), []);
+  const page = combineResources({ adminStaff });
+  return (
+    <PageResource resource={page} title="Administrative Staff" subtitle="Administrative staff performance"
+      emptyTitle="No administrative staff records" renderEmpty>
+      {d => <DeanAdminStaffView {...(d as { adminStaff: AdminStaff[] })} />}
+    </PageResource>
+  );
+}

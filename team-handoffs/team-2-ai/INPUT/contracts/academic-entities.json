@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/academic-entities.json",
+  "title": "Academic entities (Team 1 public representations)",
+  "description": "Response representations of Team 1 resources and the data payloads of Team 1 events. Database columns are in academic-database-schema.sql; meanings in academic-data-dictionary.md.",
+  "x-contract": {
+    "name": "academic-entities",
+    "version": "1.0.0",
+    "owner": "team-1-academic",
+    "consumers": ["team-2-ai", "team-3-platform", "frontend"]
+  },
+  "$defs": {
+    "Uuid": { "type": "string", "format": "uuid" },
+    "Faculty": { "type": "object", "required": ["id", "code", "name"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "name": { "type": "string" }, "name_ar": { "type": ["string", "null"] }, "dean_user_id": { "type": ["string", "null"] } } },
+    "Department": { "type": "object", "required": ["id", "faculty_id", "code", "name"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "faculty_id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "name": { "type": "string" }, "head_staff_id": { "type": ["string", "null"] } } },
+    "Program": { "type": "object", "required": ["id", "department_id", "code", "name", "degree_level", "regulation_id"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "department_id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "name": { "type": "string" }, "degree_level": { "enum": ["diploma", "bachelor", "master", "doctorate"] }, "regulation_id": { "$ref": "#/$defs/Uuid" }, "total_credits": { "type": ["number", "null"] } } },
+    "AcademicYear": { "type": "object", "required": ["id", "code", "starts_on", "ends_on"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string", "examples": ["2026/2027"] }, "starts_on": { "type": "string", "format": "date" }, "ends_on": { "type": "string", "format": "date" }, "is_current": { "type": "boolean" } } },
+    "Semester": { "type": "object", "required": ["id", "academic_year_id", "code", "term", "starts_on", "ends_on", "status"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "academic_year_id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string", "examples": ["2026-FALL"] }, "term": { "enum": ["fall", "spring", "summer", "winter"] }, "starts_on": { "type": "string", "format": "date" }, "ends_on": { "type": "string", "format": "date" }, "registration_opens_at": { "type": ["string", "null"], "format": "date-time" }, "registration_closes_at": { "type": ["string", "null"], "format": "date-time" }, "status": { "enum": ["planned", "registration", "in_progress", "grading", "closed"] } } },
+    "Student": {
+      "type": "object",
+      "description": "Academic profile. Identity (name, email) comes from Team 3 by user_id; the API may embed display_name for convenience when the caller is allowed to see it.",
+      "required": ["id", "user_id", "student_number", "program_id", "level", "status", "admission_semester_id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/Uuid" },
+        "legacy_id": { "type": ["integer", "null"] },
+        "user_id": { "$ref": "#/$defs/Uuid" },
+        "student_number": { "type": "string" },
+        "display_name": { "type": ["string", "null"] },
+        "program_id": { "type": ["string", "null"] },
+        "department_id": { "type": ["string", "null"] },
+        "level": { "type": ["integer", "null"] },
+        "status": { "enum": ["active", "probation", "suspended", "on_leave", "graduated", "withdrawn"] },
+        "admission_semester_id": { "type": ["string", "null"] },
+        "advisor_staff_id": { "type": ["string", "null"] },
+        "cgpa": { "type": ["number", "null"], "description": "cached result of the calculation contract" },
+        "earned_credits": { "type": ["number", "null"] }
+      }
+    },
+    "Course": { "type": "object", "required": ["id", "code", "title", "credits", "department_id"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "title": { "type": "string" }, "credits": { "type": "number" }, "department_id": { "$ref": "#/$defs/Uuid" }, "description": { "type": ["string", "null"] }, "grading_mode": { "enum": ["graded", "pass_fail"] }, "is_active": { "type": "boolean" } } },
+    "CoursePrerequisite": { "type": "object", "required": ["course_id", "prerequisite_course_id", "kind"], "properties": { "course_id": { "$ref": "#/$defs/Uuid" }, "prerequisite_course_id": { "$ref": "#/$defs/Uuid" }, "kind": { "enum": ["prerequisite", "corequisite"] }, "min_letter": { "type": ["string", "null"] } } },
+    "Section": { "type": "object", "required": ["id", "course_id", "semester_id", "name", "capacity"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "course_id": { "$ref": "#/$defs/Uuid" }, "semester_id": { "$ref": "#/$defs/Uuid" }, "name": { "type": "string" }, "kind": { "enum": ["lecture", "lab", "tutorial"] }, "capacity": { "type": ["integer", "null"] }, "enrolled": { "type": "integer" }, "room": { "type": ["string", "null"] }, "schedule": { "type": "array", "items": { "type": "object", "required": ["day", "start", "end"], "properties": { "day": { "enum": ["sat", "sun", "mon", "tue", "wed", "thu", "fri"] }, "start": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" }, "end": { "type": "string", "pattern": "^\\d{2}:\\d{2}$" } } } }, "instructors": { "type": "array", "items": { "type": "object", "required": ["staff_id", "role"], "properties": { "staff_id": { "$ref": "#/$defs/Uuid" }, "role": { "enum": ["instructor", "teaching_assistant"] } } } } } },
+    "Enrollment": { "type": "object", "required": ["id", "student_id", "section_id", "status"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "student_id": { "$ref": "#/$defs/Uuid" }, "section_id": { "$ref": "#/$defs/Uuid" }, "status": { "enum": ["registered", "waitlisted", "dropped", "withdrawn", "completed"] }, "attempt_number": { "type": "integer" }, "final_score": { "type": ["number", "null"] }, "final_letter": { "type": ["string", "null"] }, "grade_status": { "enum": ["in_progress", "submitted", "published"] } } },
+    "GradeComponent": { "type": "object", "required": ["id", "section_id", "name", "type", "weight", "max_score"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "section_id": { "$ref": "#/$defs/Uuid" }, "name": { "type": "string" }, "type": { "enum": ["quiz", "midterm", "final", "assignment", "project", "lab", "participation"] }, "weight": { "type": "number", "minimum": 0, "maximum": 100 }, "max_score": { "type": "number" }, "due_at": { "type": ["string", "null"], "format": "date-time" } } },
+    "GradeRecord": { "type": "object", "required": ["id", "enrollment_id", "component_id", "score", "status"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "enrollment_id": { "$ref": "#/$defs/Uuid" }, "component_id": { "$ref": "#/$defs/Uuid" }, "score": { "type": ["number", "null"] }, "status": { "enum": ["draft", "published"] }, "graded_by_staff_id": { "type": ["string", "null"] }, "graded_at": { "type": ["string", "null"], "format": "date-time" } } },
+    "AttendanceSession": { "type": "object", "required": ["id", "section_id", "held_on"], "properties": { "id": { "$ref": "#/$defs/Uuid" }, "section_id": { "$ref": "#/$defs/Uuid" }, "held_on": { "type": "string", "format": "date" }, "topic": { "type": ["string", "null"] }, "check_in_code_expires_at": { "type": ["string", "null"], "format": "date-time" } } },
+    "AttendanceRecord": { "type": "object", "required": ["session_id", "student_id", "status"], "properties": { "session_id": { "$ref": "#/$defs/Uuid" }, "student_id": { "$ref": "#/$defs/Uuid" }, "status": { "enum": ["present", "absent", "late", "excused"] }, "recorded_by_staff_id": { "type": ["string", "null"] }, "method": { "enum": ["manual", "code", "qr", "import"] } } },
+    "Transcript": { "type": "object", "required": ["student_id", "generated_at", "regulation_id", "cgpa", "semesters"], "properties": { "student_id": { "$ref": "#/$defs/Uuid" }, "generated_at": { "type": "string", "format": "date-time" }, "regulation_id": { "type": "string" }, "official": { "type": "boolean", "description": "true only when issued & signed by the registrar" }, "cgpa": { "type": ["number", "null"] }, "earned_credits": { "type": "number" }, "semesters": { "type": "array", "items": { "type": "object", "required": ["semester", "gpa", "courses"], "properties": { "semester": { "type": "string" }, "gpa": { "type": ["number", "null"] }, "courses": { "type": "array", "items": { "type": "object", "required": ["code", "name", "credits"], "properties": { "code": { "type": "string" }, "name": { "type": "string" }, "credits": { "type": "number" }, "grade": { "type": ["string", "null"] }, "points": { "type": ["number", "null"] } } } } } } } } }
+  },
+  "x-events": {
+    "academic.grade.published": {
+      "version": 1, "subject": "student",
+      "data": { "type": "object", "required": ["student_id", "section_id", "course_code", "semester_code"], "properties": { "student_id": { "type": "string" }, "section_id": { "type": "string" }, "course_code": { "type": "string" }, "semester_code": { "type": "string" }, "component_id": { "type": ["string", "null"], "description": "null = final grade" }, "is_final": { "type": "boolean" } }, "additionalProperties": false }
+    },
+    "academic.attendance.threshold_crossed": {
+      "version": 1, "subject": "student",
+      "data": { "type": "object", "required": ["student_id", "section_id", "course_code", "absence_pct", "status"], "properties": { "student_id": { "type": "string" }, "section_id": { "type": "string" }, "course_code": { "type": "string" }, "absence_pct": { "type": "number" }, "status": { "enum": ["warning", "second_warning", "deprived"] }, "student_label": { "type": "string" } }, "additionalProperties": false }
+    },
+    "academic.enrollment.changed": {
+      "version": 1, "subject": "student",
+      "data": { "type": "object", "required": ["student_id", "section_id", "change"], "properties": { "student_id": { "type": "string" }, "section_id": { "type": "string" }, "change": { "enum": ["registered", "dropped", "withdrawn", "completed"] } }, "additionalProperties": false }
+    }
+  }
+}

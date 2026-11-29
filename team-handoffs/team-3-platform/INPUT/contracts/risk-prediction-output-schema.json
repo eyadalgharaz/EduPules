@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/risk-prediction-output-schema.json",
+  "title": "RiskPrediction",
+  "description": "Output of Team 2's risk model for one student at one point in time. Returned by GET /api/v1/ai/risk/students/{id} and POST /api/v1/ai/predict, persisted in ai.risk_assessments + ai.prediction_history.",
+  "x-contract": {
+    "name": "risk-prediction-output",
+    "version": "1.0.0",
+    "owner": "team-2-ai",
+    "consumers": ["frontend", "team-3-platform (via events only)"],
+    "legacy_mapping": {
+      "risk_level": "same values (Normal|Low|High|Critical)",
+      "probability": "legacy 0–100 'probability' → v1 'risk_score' 0–1 (frontend divides/multiplies at the service layer)",
+      "grades_impact / attendance_impact / activity_impact": "→ factors[name=grades|attendance|engagement].contribution",
+      "dropout_probability, graduation_delay_likelihood, scholarship_eligibility": "→ outcomes.*"
+    },
+    "explainability": "factors[] must be produced by a documented method (e.g. SHAP TreeExplainer for tree models, or exact linear contributions). The method is recorded in explanation_method. Heuristic weights must not be labelled SHAP."
+  },
+  "type": "object",
+  "required": ["student_id", "assessed_at", "model_version", "risk_level", "risk_score", "factors", "data_as_of"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "student_id": { "type": "string", "format": "uuid" },
+    "assessed_at": { "type": "string", "format": "date-time" },
+    "data_as_of": { "type": "string", "format": "date-time", "description": "as_of of the AcademicFeatureSource used" },
+    "model_version": { "type": "string", "examples": ["risk-gbm-2026.11.0"] },
+    "risk_level": { "type": "string", "enum": ["Normal", "Low", "High", "Critical"] },
+    "risk_score": { "type": "number", "minimum": 0, "maximum": 1, "description": "calibrated probability of the adverse outcome defined by the model card" },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "trend": { "type": ["string", "null"], "enum": ["improving", "stable", "declining", "sudden_drop", null] },
+    "previous_risk_level": { "type": ["string", "null"], "enum": ["Normal", "Low", "High", "Critical", null] },
+    "explanation_method": { "type": "string", "enum": ["shap_tree", "shap_kernel", "linear_exact", "rule_based"] },
+    "factors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["feature", "value", "contribution", "direction"],
+        "additionalProperties": false,
+        "properties": {
+          "feature": { "type": "string", "examples": ["attendance_rate_30d", "cgpa", "current_avg_score", "consecutive_absences"] },
+          "label": { "type": "string" },
+          "value": { "type": ["number", "string", "boolean", "null"] },
+          "contribution": { "type": "number", "description": "signed contribution to the score (logit or probability units per explanation_method)" },
+          "direction": { "type": "string", "enum": ["increases_risk", "decreases_risk"] },
+          "explanation": { "type": "string" }
+        }
+      }
+    },
+    "outcomes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "dropout_probability": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "graduation_delay_probability": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+        "course_failure_probability": { "type": ["number", "null"], "minimum": 0, "maximum": 1 }
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code", "text"],
+        "properties": {
+          "code": { "type": "string", "examples": ["attendance_followup", "tutoring_referral"] },
+          "text": { "type": "string" },
+          "priority": { "type": "string", "enum": ["low", "medium", "high"] }
+        }
+      }
+    },
+    "data_quality": {
+      "type": "object",
+      "properties": {
+        "missing_features": { "type": "array", "items": { "type": "string" } },
+        "is_low_data": { "type": "boolean", "description": "true when the student has too little history; UI must say so" }
+      }
+    }
+  },
+  "examples": [
+    {
+      "id": "00000000-0000-4000-8000-00000000a001",
+      "student_id": "00000000-0000-4000-8000-000000000201",
+      "assessed_at": "2026-11-29T03:00:00Z",
+      "data_as_of": "2026-11-28T22:00:00Z",
+      "model_version": "risk-baseline-rule-2.0.0",
+      "risk_level": "High",
+      "risk_score": 0.71,
+      "confidence": null,
+      "trend": "declining",
+      "previous_risk_level": "Low",
+      "explanation_method": "rule_based",
+      "factors": [
+        { "feature": "attendance_rate_30d", "label": "Attendance (30 days)", "value": 0.62, "contribution": 0.21, "direction": "increases_risk" },
+        { "feature": "current_avg_score", "label": "Current course average", "value": 58.0, "contribution": 0.18, "direction": "increases_risk" },
+        { "feature": "cgpa", "label": "Cumulative GPA", "value": 2.9, "contribution": -0.04, "direction": "decreases_risk" }
+      ],
+      "outcomes": { "dropout_probability": null, "graduation_delay_probability": null, "course_failure_probability": 0.44 },
+      "recommendations": [ { "code": "attendance_followup", "text": "Advisor follow-up on recent absences", "priority": "high" } ],
+      "data_quality": { "missing_features": ["engagement.logins_per_week"], "is_low_data": false }
+    }
+  ]
+}

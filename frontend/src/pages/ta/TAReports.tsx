@@ -1,104 +1,109 @@
 // src/pages/ta/TAReports.tsx
+// Data: Team 1 — GET /analytics/ta-report?weeks_back=N (real aggregates).
+// Previously: hardcoded WEEK_DATA / TREND objects and an invented "Sec 2" series.
 import { useState } from 'react';
 import { Download, Send, CalendarDays, BarChart3, AlertTriangle } from 'lucide-react';
-import { taStudents } from '../../lib/taMockData';
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { Card } from '../../components/ui/Card';
 import { Button } from '../../components/ui/Button';
 import { StatCard } from '../../components/ui/StatCard';
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
+import { ResourceState, MutationError, fmt } from '../../components/ui/ResourceState';
+import { useResource, useMutation } from '../../lib/useResource';
+import { AcademicAPI } from '../../modules/academic/api';
+import { PlatformAPI } from '../../modules/platform/api';
 
-const WEEK_DATA: Record<string, { s1Att: number; s2Att: number; s1Grade: number; s2Grade: number; prob: number; notes: string }> = {
-  '10': { s1Att: 90, s2Att: 85, s1Grade: 82, s2Grade: 78, prob: 3, notes: 'Good engagement this week. Quiz 2 results pending. Sec 1 performing above average.' },
-  '9':  { s1Att: 88, s2Att: 87, s1Grade: 80, s2Grade: 76, prob: 4, notes: 'Sec 2 struggled with recursion. Extra session scheduled for Saturday.' },
-};
-
-const TREND = [
-  { week: 'W7',  sec1: 88, sec2: 82 },
-  { week: 'W8',  sec1: 84, sec2: 80 },
-  { week: 'W9',  sec1: 80, sec2: 76 },
-  { week: 'W10', sec1: 82, sec2: 78 },
-];
+const WEEKS_BACK_OPTIONS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 export function TAReports() {
-  const [selectedWeek, setSelectedWeek] = useState('10');
-  const d = WEEK_DATA[selectedWeek] ?? WEEK_DATA['10'];
-  const problemStudents = taStudents.filter(s => s.labGrade < 70);
+  const [weeksBack, setWeeksBack] = useState(0);
+  const report = useResource(() => AcademicAPI.ta.report(weeksBack), [weeksBack], { isEmpty: () => false });
+  const notify = useMutation(PlatformAPI.notifications.send);
+  const [sent, setSent] = useState(false);
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Weekly Reports</h1>
-          <p className="text-sm text-neutral-500 mt-0.5">Section performance · attendance · problem students</p>
+          <p className="text-sm text-neutral-500 mt-0.5">Attendance · grades · problem students</p>
         </div>
         <div className="flex gap-2">
-          <select
-            value={selectedWeek}
-            onChange={e => setSelectedWeek(e.target.value)}
-            className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-sm focus:outline-none"
-          >
-            <option value="10">Week 10</option>
-            <option value="9">Week 9</option>
+          <select value={weeksBack} onChange={e => { setWeeksBack(Number(e.target.value)); setSent(false); }}
+            className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-sm focus:outline-none">
+            {WEEKS_BACK_OPTIONS.map(w => <option key={w} value={w}>{w === 0 ? 'This week' : `${w} week${w > 1 ? 's' : ''} ago`}</option>)}
           </select>
-          <Button variant="secondary">
+          <Button variant="secondary" disabled title="PDF export uses Team 3 export jobs (POST /api/v1/export-jobs) — not implemented yet">
             <Download className="w-4 h-4" /> Export PDF
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <StatCard title="Sec 1 Attendance"  value={`${d.s1Att}%`}    subtitle="This week"   icon={CalendarDays}  color="green"  />
-        <StatCard title="Sec 2 Attendance"  value={`${d.s2Att}%`}    subtitle="This week"   icon={CalendarDays}  color="blue"   />
-        <StatCard title="Sec 1 Avg Grade"   value={`${d.s1Grade}%`}  subtitle="Lab + Quiz"  icon={BarChart3}     color="red"    />
-        <StatCard title="Problem Students"  value={d.prob}            subtitle="Below avg"   icon={AlertTriangle} color="orange" />
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <Card title="Week-to-Week Grade Trend" subtitle="Sec 1 vs Sec 2">
-          <div className="h-52">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={TREND}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
-                <XAxis dataKey="week" tick={{ fontSize: 11 }} />
-                <YAxis domain={[60, 100]} tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend />
-                <Bar dataKey="sec1" name="Sec 1" fill="#DC2626" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="sec2" name="Sec 2" fill="#2563EB" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card title={`Week ${selectedWeek} Summary`} subtitle="Auto-generated report">
-          <div className="space-y-4">
-            <div className="p-4 rounded-lg bg-neutral-50 dark:bg-neutral-800">
-              <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-1">Notes</p>
-              <p className="text-sm text-neutral-700 dark:text-neutral-300">{d.notes}</p>
+      <ResourceState resource={report}>
+        {d => (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              <StatCard title="Attendance" value={fmt(d.attendance_rate, '%')} subtitle={d.week_start ? `Week of ${d.week_start}` : 'Selected week'} icon={CalendarDays} color="green" />
+              <StatCard title="Avg Grade" value={fmt(d.avg_grade, '%')} subtitle="Active enrollments" icon={BarChart3} color="red" />
+              <StatCard title="Problem Students" value={d.problem_count} subtitle="Average below 70%" icon={AlertTriangle} color="orange" />
             </div>
 
-            <div className="p-4 rounded-lg bg-neutral-50 dark:bg-neutral-800">
-              <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-3">Problem Students</p>
-              {problemStudents.map(s => (
-                <div key={s.id} className="flex items-center justify-between py-1.5">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-full bg-red-100 flex items-center justify-center shrink-0">
-                      <span className="text-xs font-bold text-red-700">{s.name.charAt(0)}</span>
-                    </div>
-                    <span className="text-sm text-neutral-700 dark:text-neutral-300">{s.name}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <Card title="Week-to-Week Grade Trend" subtitle="Average recorded grade per week">
+                {d.trend.length === 0 ? (
+                  <p className="text-sm text-neutral-500 text-center py-16">No grades recorded in the last 8 weeks.</p>
+                ) : (
+                  <div className="h-52">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={d.trend}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e5e5e5" />
+                        <XAxis dataKey="week" tick={{ fontSize: 11 }} />
+                        <YAxis domain={[0, 100]} tick={{ fontSize: 11 }} />
+                        <Tooltip />
+                        <Bar dataKey="avg_grade" name="Avg grade" fill="#DC2626" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
                   </div>
-                  <span className="text-sm font-bold text-red-600">{s.labGrade}%</span>
-                </div>
-              ))}
-            </div>
+                )}
+              </Card>
 
-            <Button className="w-full justify-center" onClick={() => alert('Report sent to doctor!')}>
-              <Send className="w-4 h-4" /> Send Report to Doctor
-            </Button>
-          </div>
-        </Card>
-      </div>
+              <Card title={`${d.week_label} Summary`} subtitle="Generated from recorded data">
+                <div className="space-y-4">
+                  <div className="p-4 rounded-lg bg-neutral-50 dark:bg-neutral-800">
+                    <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-1">Notes</p>
+                    <p className="text-sm text-neutral-700 dark:text-neutral-300">{d.notes}</p>
+                  </div>
+                  <div className="p-4 rounded-lg bg-neutral-50 dark:bg-neutral-800">
+                    <p className="text-xs font-semibold text-neutral-500 uppercase tracking-wide mb-3">Problem Students</p>
+                    {d.problem_students.length === 0 && <p className="text-sm text-neutral-500">None this week.</p>}
+                    {d.problem_students.map(s => (
+                      <div key={s.id} className="flex items-center justify-between py-1.5">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+                            <span className="text-xs font-bold text-red-700">{s.name.charAt(0)}</span>
+                          </div>
+                          <span className="text-sm text-neutral-700 dark:text-neutral-300">{s.name}</span>
+                        </div>
+                        <span className="text-sm font-bold text-red-600">{s.labGrade}%</span>
+                      </div>
+                    ))}
+                  </div>
+                  <MutationError error={notify.error} />
+                  <Button className="w-full justify-center" disabled={notify.pending || sent}
+                    onClick={async () => {
+                      const r = await notify.run({
+                        recipient: { role: 'professor' }, category: 'academic.ta_weekly_report', priority: 'low',
+                        title: `TA weekly report — ${d.week_label}`, message: d.notes,
+                      });
+                      if (r) setSent(true);
+                    }}>
+                    <Send className="w-4 h-4" /> {sent ? 'Report sent' : 'Send Report to Doctor'}
+                  </Button>
+                </div>
+              </Card>
+            </div>
+          </>
+        )}
+      </ResourceState>
     </div>
   );
 }
-

@@ -1,0 +1,20 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000009001",
+  "event_type": "academic.grade.published",
+  "event_version": 1,
+  "occurred_at": "2026-11-01T12:00:00Z",
+  "producer": "team-1-academic",
+  "subject": {
+    "type": "student",
+    "id": "00000000-0000-4000-8000-000000000101"
+  },
+  "correlation_id": null,
+  "data": {
+    "student_id": "00000000-0000-4000-8000-000000000101",
+    "section_id": "00000000-0000-4000-8000-000000000601",
+    "course_code": "DEV301",
+    "semester_code": "2026-FALL",
+    "component_id": null,
+    "is_final": true
+  }
+}

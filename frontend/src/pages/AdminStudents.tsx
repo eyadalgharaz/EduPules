@@ -12,11 +12,10 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
-  Search, Download, UserPlus, ArrowUpRight, ArrowDownRight,
+  Search, Download,  ArrowUpRight, ArrowDownRight,
   Minus, RefreshCw, AlertCircle, Loader2, X, ChevronLeft,
   ChevronRight, Filter, Pencil, Trash2, Check, Save,
-  UserCircle2,
-} from 'lucide-react';
+  UserCircle2 } from 'lucide-react';
 import { cn } from '../lib/utils';
 
 // ── API ───────────────────────────────────────────────────────────────────────

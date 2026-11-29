@@ -1,66 +1,42 @@
+// DATA: Unassigned (finance) — see docs/TEAM_INTEGRATION_GUIDE.md §12
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/student/StudentFinancial.tsx
 // Financial module: tuition, payments, scholarships, receipts
 
 import { useState } from 'react';
-import { CreditCard, Download, CheckCircle2, Clock, AlertCircle, TrendingDown, Gift, DollarSign } from 'lucide-react';
+import {  Download, CheckCircle2, Clock, AlertCircle,  Gift, DollarSign } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../lib/utils';
 
+import { FinanceViews } from '../../modules/unassigned/views';
+import type * as VM_unassigned from '../../modules/unassigned/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { FinanceAPI, type FinanceSummary } from '../../modules/unassigned/finance';
+import { PageResource } from '../../components/ui/ResourceState';
+
 type FinTab = 'overview' | 'payments' | 'scholarships' | 'receipts';
 
-const paymentHistory = [
-  { id: 'PAY-2024-001', desc: 'Fall 2024 Tuition – 1st Installment', amount: 8500, date: 'Sep 1, 2024', status: 'paid', method: 'Bank Transfer' },
-  { id: 'PAY-2024-002', desc: 'Fall 2024 Tuition – 2nd Installment', amount: 8500, date: 'Oct 1, 2024', status: 'paid', method: 'Online Payment' },
-  { id: 'PAY-2024-003', desc: 'Fall 2024 Tuition – 3rd Installment', amount: 8500, date: 'Nov 1, 2024', status: 'upcoming', method: null },
-  { id: 'PAY-2023-004', desc: 'Spring 2024 Tuition – Full', amount: 25500, date: 'Feb 1, 2024', status: 'paid', method: 'Bank Transfer' },
-  { id: 'PAY-2023-005', desc: 'Fall 2023 Tuition – Full', amount: 25500, date: 'Sep 1, 2023', status: 'paid', method: 'Bank Transfer' },
-];
+// `paymentHistory` — now loaded from Unassigned (finance) — GET /api/v1/finance/me/payments
 
-const installments = [
-  { label: '1st Installment', amount: 8500, due: 'Sep 1, 2024', paid: true },
-  { label: '2nd Installment', amount: 8500, due: 'Oct 1, 2024', paid: true },
-  { label: '3rd Installment', amount: 8500, due: 'Nov 1, 2024', paid: false },
-];
 
-const scholarships = [
-  {
-    name: 'Academic Excellence Scholarship',
-    amount: 5000,
-    status: 'awarded',
-    semester: 'Spring 2024',
-    criteria: 'GPA ≥ 3.5, Full-time enrollment',
-    notes: 'Automatically renewed each semester if criteria are met.'
-  },
-  {
-    name: 'STEM Achievement Grant',
-    amount: 3000,
-    status: 'pending',
-    semester: 'Fall 2024',
-    criteria: 'CS/Engineering majors, GPA ≥ 3.2',
-    notes: 'Application under review. Expected decision by Oct 15.'
-  },
-  {
-    name: 'Need-Based Financial Aid',
-    amount: 7500,
-    status: 'ineligible',
-    semester: 'Fall 2024',
-    criteria: 'Family income < $40,000/yr',
-    notes: 'Not eligible based on current financial profile.'
-  },
-];
+// `installments` — now loaded from Unassigned (finance) — GET /api/v1/finance/me/installments
 
-export function StudentFinancial() {
+
+// `scholarships` — now loaded from Unassigned (finance) — GET /api/v1/finance/me/scholarships
+
+
+function StudentFinancialView({ paymentHistory, installments, scholarships, summary }: { summary: FinanceSummary; paymentHistory: VM_unassigned.PaymentHistoryItem[]; installments: VM_unassigned.InstallmentItem[]; scholarships: VM_unassigned.ScholarshipItem[] }) {
   const [tab, setTab] = useState<FinTab>('overview');
   const [paying, setPaying] = useState(false);
   const [paid, setPaid] = useState(false);
 
-  const totalAnnual = 25500;
-  const paidSoFar = 17000;
-  const remaining = totalAnnual - paidSoFar;
-  const nextDue = 'November 1, 2024';
+  // Totals come from the finance summary contract (previously hardcoded 25500 / 17000).
+  const totalAnnual = summary.total_due ?? 0;
+  const paidSoFar = summary.paid ?? 0;
+  const remaining = summary.balance ?? Math.max(0, totalAnnual - paidSoFar);
+  const nextDue = summary.next_due_date ?? '—';
 
   const tabs: { id: FinTab; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -69,10 +45,10 @@ export function StudentFinancial() {
     { id: 'receipts', label: 'Receipts' },
   ];
 
-  const handlePay = () => {
-    setPaying(true);
-    setTimeout(() => { setPaying(false); setPaid(true); }, 1500);
-  };
+  // Online payment is NOT implemented: it requires a PCI-DSS compliant payment
+  // provider (hosted checkout). The previous version faked success after 1.5 s.
+  const handlePay = () => { setPaying(false); setPaid(false); };
+  const payDisabledReason = 'Online payment needs a payment-provider integration (finance module is unassigned — see TEAM_INTEGRATION_GUIDE §12)';
 
   return (
     <div className="space-y-6">
@@ -96,9 +72,9 @@ export function StudentFinancial() {
           {/* Balance Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[
-              { label: 'Annual Tuition', value: `EGP ${totalAnnual.toLocaleString()}`, icon: DollarSign, color: 'text-neutral-700 dark:text-neutral-300', bg: 'bg-neutral-50 dark:bg-neutral-800' },
-              { label: 'Amount Paid', value: `EGP ${paidSoFar.toLocaleString()}`, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-900/10' },
-              { label: 'Remaining Balance', value: `EGP ${remaining.toLocaleString()}`, icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-900/10' },
+              { label: 'Annual Tuition', value: `${summary.currency} ${totalAnnual.toLocaleString()}`, icon: DollarSign, color: 'text-neutral-700 dark:text-neutral-300', bg: 'bg-neutral-50 dark:bg-neutral-800' },
+              { label: 'Amount Paid', value: `${summary.currency} ${paidSoFar.toLocaleString()}`, icon: CheckCircle2, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-900/10' },
+              { label: 'Remaining Balance', value: `${summary.currency} ${remaining.toLocaleString()}`, icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-900/10' },
             ].map((item, i) => {
               const Icon = item.icon;
               return (
@@ -111,10 +87,10 @@ export function StudentFinancial() {
           </div>
 
           {/* Payment Progress */}
-          <Card title="Tuition Payment Progress" subtitle={`Fall 2024 – Due ${nextDue}`}>
+          <Card title="Tuition Payment Progress" subtitle={`Next due ${nextDue}`}>
             <div className="mb-4">
               <div className="flex justify-between text-sm mb-2">
-                <span className="text-neutral-600 dark:text-neutral-400">Paid: EGP {paidSoFar.toLocaleString()}</span>
+                <span className="text-neutral-600 dark:text-neutral-400">Paid: {summary.currency} {paidSoFar.toLocaleString()}</span>
                 <span className="font-semibold text-neutral-900 dark:text-white">{Math.round(paidSoFar / totalAnnual * 100)}%</span>
               </div>
               <ProgressBar value={paidSoFar} max={totalAnnual} size="lg" color="bg-emerald-500" />
@@ -135,13 +111,13 @@ export function StudentFinancial() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">EGP {inst.amount.toLocaleString()}</p>
+                    <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">{summary.currency} {inst.amount.toLocaleString()}</p>
                     {inst.paid ? (
                       <span className="text-xs text-emerald-600 font-medium">Paid</span>
                     ) : paid ? (
                       <span className="text-xs text-emerald-600 font-medium">✅ Just Paid!</span>
                     ) : (
-                      <button onClick={handlePay} disabled={paying}
+                      <button onClick={handlePay} disabled title={payDisabledReason}
                         className="text-xs bg-red-600 text-white px-3 py-1 rounded-lg hover:bg-red-700 disabled:opacity-60 transition-colors">
                         {paying ? 'Processing...' : 'Pay Now'}
                       </button>
@@ -153,7 +129,7 @@ export function StudentFinancial() {
 
             <div className="mt-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/30 flex items-center gap-2">
               <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
-              <p className="text-xs text-amber-700 dark:text-amber-400">Next payment of <strong>EGP 8,500</strong> is due on <strong>November 1, 2024</strong>. Late payment incurs a 2% penalty.</p>
+              <p className="text-xs text-amber-700 dark:text-amber-400">Next payment is due on <strong>{nextDue}</strong>. Late-payment rules are defined in your institution's finance regulations.</p>
             </div>
           </Card>
         </div>
@@ -176,7 +152,7 @@ export function StudentFinancial() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">EGP {p.amount.toLocaleString()}</p>
+                  <p className="text-sm font-bold text-neutral-800 dark:text-neutral-200">{summary.currency} {p.amount.toLocaleString()}</p>
                   <Badge variant={p.status === 'paid' ? 'normal' : 'warning'}>{p.status === 'paid' ? 'Paid' : 'Upcoming'}</Badge>
                 </div>
               </div>
@@ -200,7 +176,7 @@ export function StudentFinancial() {
                   </div>
                 </div>
                 <div className="text-right">
-                  <p className="text-lg font-bold text-neutral-800 dark:text-neutral-200">EGP {s.amount.toLocaleString()}</p>
+                  <p className="text-lg font-bold text-neutral-800 dark:text-neutral-200">{summary.currency} {s.amount.toLocaleString()}</p>
                   <Badge variant={s.status === 'awarded' ? 'normal' : s.status === 'pending' ? 'warning' : 'critical'}>
                     {s.status === 'awarded' ? '✅ Awarded' : s.status === 'pending' ? '⏳ Pending' : '❌ Ineligible'}
                   </Badge>
@@ -222,7 +198,7 @@ export function StudentFinancial() {
               <div key={p.id} className="flex items-center justify-between p-4 rounded-xl border border-neutral-100 dark:border-neutral-800 hover:border-neutral-200 dark:hover:border-neutral-700 transition-colors">
                 <div>
                   <p className="text-sm font-semibold text-neutral-900 dark:text-white">{p.desc}</p>
-                  <p className="text-xs text-neutral-500">{p.id} · {p.date} · EGP {p.amount.toLocaleString()}</p>
+                  <p className="text-xs text-neutral-500">{p.id} · {p.date} · {summary.currency} {p.amount.toLocaleString()}</p>
                 </div>
                 <button className="flex items-center gap-1.5 text-sm text-red-600 hover:text-red-700 font-medium px-3 py-1.5 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
                   <Download className="w-4 h-4" />Download
@@ -233,5 +209,20 @@ export function StudentFinancial() {
         </Card>
       )}
     </div>
+  );
+}
+
+
+export function StudentFinancial() {
+  const paymentHistory = useResource(() => FinanceViews.myPayments(), []);
+  const installments = useResource(() => FinanceViews.myInstallments(), []);
+  const scholarships = useResource(() => FinanceViews.myScholarships(), []);
+  const summary = useResource(() => FinanceAPI.summary(), [], { isEmpty: () => false });
+  const page = combineResources({ paymentHistory, installments, scholarships, summary });
+  return (
+    <PageResource resource={page} title="Financial Account" subtitle="Tuition, installments and scholarships"
+      emptyTitle="No financial records" renderEmpty>
+      {d => <StudentFinancialView {...(d as { summary: FinanceSummary; paymentHistory: VM_unassigned.PaymentHistoryItem[]; installments: VM_unassigned.InstallmentItem[]; scholarships: VM_unassigned.ScholarshipItem[] })} />}
+    </PageResource>
   );
 }

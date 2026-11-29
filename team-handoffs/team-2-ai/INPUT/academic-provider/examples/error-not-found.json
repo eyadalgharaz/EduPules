@@ -1,0 +1,10 @@
+{
+  "status": 404,
+  "body": {
+    "error": {
+      "code": "academic.not_found",
+      "message": "Student not found",
+      "request_id": "req_example"
+    }
+  }
+}

@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/institution-settings-schema.json",
+  "title": "InstitutionSettings",
+  "description": "Singleton settings document per university deployment (platform.institution_settings). GET/PUT /api/v1/settings/institution. Per-user preferences: GET/PUT /api/v1/settings/me (UserSettings).",
+  "x-contract": {
+    "name": "institution-settings-schema",
+    "version": "1.0.0",
+    "owner": "team-3-platform",
+    "consumers": ["team-1-academic", "team-2-ai", "frontend"],
+    "write_permission": "platform.settings.manage",
+    "read_permission": "platform.settings.read",
+    "notes": [
+      "Academic rules (grading scale, GPA, attendance limits) are NOT here — they are Team 1 academic regulations (academic-regulations-template.json).",
+      "AI thresholds are Team 2 configuration (ai.model_config); 'risk_thresholds' here are only display/notification preferences.",
+      "PUT accepts partial documents (JSON merge-patch semantics) and returns the full document. Every change is audited."
+    ]
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "institution_name": { "type": "string" },
+        "college_name": { "type": "string" },
+        "dean_name": { "type": "string" },
+        "dean_email": { "type": "string", "format": "email" },
+        "timezone": { "type": "string", "default": "UTC", "examples": ["Africa/Cairo"] },
+        "default_locale": { "type": "string", "default": "en" },
+        "supported_locales": { "type": "array", "items": { "type": "string" }, "default": ["en", "ar"] },
+        "academic_week_start": { "type": "string", "enum": ["saturday", "sunday", "monday"], "default": "sunday" }
+      }
+    },
+    "branding": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "description": "shown in headers and document previews" },
+        "short_name": { "type": "string" },
+        "logo_url": { "type": ["string", "null"], "format": "uri" },
+        "favicon_url": { "type": ["string", "null"], "format": "uri" },
+        "primary_color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$", "default": "#DC2626" },
+        "accent_color": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+        "document_footer": { "type": ["string", "null"] }
+      }
+    },
+    "notifications": {
+      "type": "object",
+      "additionalProperties": { "type": "boolean" },
+      "properties": {
+        "email": { "type": "boolean", "default": true },
+        "sms": { "type": "boolean", "default": false },
+        "critical": { "type": "boolean", "default": true },
+        "warning": { "type": "boolean", "default": true },
+        "weekly": { "type": "boolean", "default": true },
+        "notify_student_on_risk": { "type": "boolean", "default": false }
+      }
+    },
+    "risk_thresholds": {
+      "type": "object",
+      "description": "Display/notification preferences only.",
+      "additionalProperties": false,
+      "properties": {
+        "gpa": { "type": "number", "minimum": 0, "maximum": 5 },
+        "attendance": { "type": "number", "minimum": 0, "maximum": 100 },
+        "dropout": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "risk_thresholds_ui": { "type": "object", "additionalProperties": { "type": "string" }, "description": "legacy AdminSettings form values (transition only)" },
+    "security": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "password_min_length": { "type": "integer", "minimum": 10, "default": 12 },
+        "mfa_required_roles": { "type": "array", "items": { "type": "string" }, "default": ["super_admin", "institution_admin"] },
+        "session_idle_timeout_minutes": { "type": "integer", "default": 30 },
+        "max_failed_logins": { "type": "integer", "default": 5 },
+        "lockout_minutes": { "type": "integer", "default": 15 },
+        "allowed_email_domains": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "features": {
+      "type": "object",
+      "description": "Feature flags for optional modules",
+      "additionalProperties": { "type": "boolean" },
+      "properties": {
+        "career_roadmap_llm": { "type": "boolean", "default": false, "description": "Requires DPA with the LLM provider before enabling" },
+        "student_risk_visibility": { "type": "boolean", "default": false },
+        "finance_module": { "type": "boolean", "default": false }
+      }
+    }
+  },
+  "$defs": {
+    "UserSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "profile": { "type": "object", "properties": { "name": { "type": "string" }, "email": { "type": "string" }, "bio": { "type": "string" }, "office": { "type": "string" } }, "additionalProperties": false },
+        "notifications": { "type": "object", "additionalProperties": { "type": "boolean" } },
+        "display": { "type": "object", "properties": { "theme": { "enum": ["light", "dark", "system"] }, "locale": { "type": "string" } }, "additionalProperties": false }
+      }
+    }
+  },
+  "examples": [
+    {
+      "profile": { "institution_name": "Example University", "college_name": "Example College", "timezone": "Africa/Cairo", "default_locale": "en" },
+      "branding": { "name": "Example University", "primary_color": "#DC2626" },
+      "notifications": { "email": true, "sms": false, "critical": true, "warning": true, "weekly": true },
+      "risk_thresholds": { "gpa": 2.0, "attendance": 75, "dropout": 80 },
+      "security": { "password_min_length": 12, "max_failed_logins": 5, "lockout_minutes": 15 },
+      "features": { "career_roadmap_llm": false }
+    }
+  ]
+}

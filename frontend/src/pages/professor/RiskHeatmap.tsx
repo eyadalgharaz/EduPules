@@ -1,14 +1,21 @@
+// DATA: Team 1 (GET /me/students) + Team 2 (GET /ai/risk/students?scope=mine, GET /ai/risk/by-course?scope=mine).
+// The per-course percentages were previously invented (40 - i*5 …).
 import { useState } from 'react';
-import { AlertTriangle, Flame, Info } from 'lucide-react';
+import {  Flame, Info } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
-import { mockStudents, mockRiskAssessments, mockCourses } from '../../lib/mockData';
 import { cn } from '../../lib/utils';
 import {
   ScatterChart, Scatter, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Cell
 } from 'recharts';
+
+import { AcademicAPI } from '../../modules/academic/api';
+import { AIAPI2 } from '../../modules/ai/api';
+import type { Student, RiskAssessment } from '../../types';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 const riskColors: Record<string, string> = {
   Normal: '#10b981',
@@ -24,12 +31,12 @@ const riskBg: Record<string, string> = {
   Critical: 'bg-red-50 dark:bg-red-900/10 border-red-200 dark:border-red-900/30',
 };
 
-export function RiskHeatmap() {
+function RiskHeatmapView({ studentList, riskList, courseRiskList }: { studentList: Student[]; riskList: RiskAssessment[]; courseRiskList: Awaited<ReturnType<typeof AIAPI2.risk.byCourse>> }) {
   const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
 
-  const studentsWithRisk = mockStudents.map(s => ({
+  const studentsWithRisk = studentList.map(s => ({
     ...s,
-    risk: mockRiskAssessments.find(r => r.student_id === s.id),
+    risk: riskList.find(r => r.student_id === s.id),
   }));
 
   const filtered = selectedLevel
@@ -70,14 +77,14 @@ export function RiskHeatmap() {
               riskBg[level],
               selectedLevel === level ? "ring-2 ring-offset-1 shadow-md" : "hover:shadow-sm"
             )}
-            style={selectedLevel === level ? { ringColor: riskColors[level] } : {}}
+            style={selectedLevel === level ? ({ ['--tw-ring-color' as string]: riskColors[level] } as React.CSSProperties) : {}}
           >
             <div className="flex items-center justify-between mb-2">
               <Flame className="w-5 h-5" style={{ color: riskColors[level] }} />
               <span className="text-2xl font-bold text-neutral-900 dark:text-white">{levelCounts[level]}</span>
             </div>
             <p className="text-sm font-medium text-neutral-700 dark:text-neutral-300">{level} Risk</p>
-            <p className="text-xs text-neutral-500 mt-0.5">{Math.round(levelCounts[level] / mockStudents.length * 100)}% of students</p>
+            <p className="text-xs text-neutral-500 mt-0.5">{Math.round(levelCounts[level] / studentList.length * 100)}% of students</p>
           </button>
         ))}
       </div>
@@ -172,13 +179,8 @@ export function RiskHeatmap() {
       {/* Course Risk Summary */}
       <Card title="Risk by Course" subtitle="Student risk distribution per course">
         <div className="space-y-4">
-          {mockCourses.slice(0, 4).map((course, i) => {
-            const courseRisk = [
-              { level: 'Normal', pct: 40 - i * 5 },
-              { level: 'Low', pct: 25 },
-              { level: 'High', pct: 20 + i * 3 },
-              { level: 'Critical', pct: 15 - i * 2 },
-            ];
+          {courseRiskList.map((course) => {
+            const courseRisk = course.distribution;
             return (
               <div key={course.id}>
                 <div className="flex items-center justify-between mb-2">
@@ -218,5 +220,19 @@ export function RiskHeatmap() {
         </div>
       </Card>
     </div>
+  );
+}
+
+
+export function RiskHeatmap() {
+  const studentList = useResource(() => AcademicAPI.professor.students(), []);
+  const riskList = useResource(() => AIAPI2.risk.forMyStudents(), []);
+  const courseRiskList = useResource(() => AIAPI2.risk.byCourse(), []);
+  const page = combineResources({ studentList, riskList, courseRiskList });
+  return (
+    <PageResource resource={page} title="Risk Heatmap" subtitle="Risk levels across your students"
+      emptyTitle="No risk data yet" renderEmpty>
+      {d => <RiskHeatmapView {...(d as { studentList: Student[]; riskList: RiskAssessment[]; courseRiskList: Awaited<ReturnType<typeof AIAPI2.risk.byCourse>> })} />}
+    </PageResource>
   );
 }

@@ -1,3 +1,5 @@
+// DATA: Team 3 · Platform — see team-handoffs/team-3-platform/OUTPUT/auth-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/student/StudentInbox.tsx
 // Internal messaging system with professors and admin
 
@@ -5,60 +7,17 @@ import { useState } from 'react';
 import { Send, Search, Paperclip, ChevronLeft, Circle } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-const conversations = [
-  {
-    id: 1,
-    with: 'Dr. Amr Hassan',
-    role: 'Professor – CS301',
-    avatar: 'AH',
-    avatarBg: 'bg-red-600',
-    unread: 2,
-    messages: [
-      { id: 1, from: 'them', text: 'Hello! Just a reminder that Quiz 3 on Dynamic Programming is scheduled for October 8th at 9:30 AM. Please come prepared with the chapter 7 material.', time: '10:15 AM', date: 'Today' },
-      { id: 2, from: 'me', text: 'Thank you Dr. Hassan. Should we focus on the memoization approach or all DP techniques?', time: '10:42 AM', date: 'Today' },
-      { id: 3, from: 'them', text: 'Focus on top-down (memoization) and bottom-up (tabulation) approaches. Also review the knapsack and LCS problems from the problem sets.', time: '11:05 AM', date: 'Today' },
-      { id: 4, from: 'me', text: 'Understood! Will review those. Thank you.', time: '11:10 AM', date: 'Today' },
-    ]
-  },
-  {
-    id: 2,
-    with: 'Dr. Layla Nour',
-    role: 'Professor – CS310',
-    avatar: 'LN',
-    avatarBg: 'bg-blue-600',
-    unread: 0,
-    messages: [
-      { id: 1, from: 'me', text: 'Dr. Nour, I had trouble understanding the page replacement algorithms in Lecture 6. Could I attend your office hours on Monday?', time: '2:30 PM', date: 'Yesterday' },
-      { id: 2, from: 'them', text: 'Of course! Office hours are Monday 2-3 PM in Room 204. Bring your questions and we can go through LRU vs FIFO together.', time: '3:15 PM', date: 'Yesterday' },
-    ]
-  },
-  {
-    id: 3,
-    with: 'Registrar Office',
-    role: 'Administrative Staff',
-    avatar: 'RO',
-    avatarBg: 'bg-neutral-600',
-    unread: 1,
-    messages: [
-      { id: 1, from: 'them', text: 'Dear Student, your enrollment certificate request (REQ-2024-089) has been processed and is ready for pickup at the Registrar\'s Office (Building A, Floor 2). Office hours: Sunday–Thursday, 9 AM–3 PM.', time: '9:00 AM', date: 'Oct 1' },
-    ]
-  },
-  {
-    id: 4,
-    with: 'Ahmed Khaled (TA)',
-    role: 'Teaching Assistant – CS301',
-    avatar: 'AK',
-    avatarBg: 'bg-emerald-600',
-    unread: 0,
-    messages: [
-      { id: 1, from: 'me', text: 'Hi Ahmed, could you check my solution for problem set 2, question 4? I\'m getting O(n²) but I think there\'s a better approach.', time: '4:00 PM', date: 'Sep 28' },
-      { id: 2, from: 'them', text: 'Sure! Send me your code and I\'ll take a look. Hint: think about using a hash map to reduce the lookup time.', time: '4:45 PM', date: 'Sep 28' },
-    ]
-  },
-];
+import { PlatformViews } from '../../modules/platform/views';
+import type * as VM_platform from '../../modules/platform/viewModels';
+import { useResource, combineResources, useMutation } from '../../lib/useResource';
+import { PlatformAPI } from '../../modules/platform/api';
+import { PageResource, MutationError } from '../../components/ui/ResourceState';
 
-export function StudentInbox() {
-  const [selected, setSelected] = useState<number | null>(1);
+// `conversations` — now loaded from Team 3 · Platform — GET /api/v1/messages/threads?include=messages
+
+
+function StudentInboxView({ conversations }: { conversations: VM_platform.InboxConversation[] }) {
+  const [selected, setSelected] = useState<number | null>(conversations[0]?.id ?? null);
   const [message, setMessage] = useState('');
   const [search, setSearch] = useState('');
   const [showList, setShowList] = useState(true);
@@ -69,8 +28,13 @@ export function StudentInbox() {
     c.role.toLowerCase().includes(search.toLowerCase())
   );
 
-  const handleSend = () => {
-    if (message.trim()) setMessage('');
+  const send = useMutation(PlatformAPI.messages.send);
+  // Real send (Team 3 · POST /api/v1/messages/threads/{id}); the text is only
+  // cleared after the server accepted it.
+  const handleSend = async () => {
+    if (!message.trim() || selected == null) return;
+    const r = await send.run(selected, message.trim());
+    if (r) setMessage('');
   };
 
   return (
@@ -154,6 +118,7 @@ export function StudentInbox() {
 
                 {/* Input */}
                 <div className="p-4 border-t border-neutral-100 dark:border-neutral-800">
+                  <div className="mb-2"><MutationError error={send.error} /></div>
                   <div className="flex items-center gap-2">
                     <button className="p-2 rounded-lg text-neutral-400 hover:text-neutral-600 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
                       <Paperclip className="w-5 h-5" />
@@ -167,7 +132,7 @@ export function StudentInbox() {
                     />
                     <button
                       onClick={handleSend}
-                      disabled={!message.trim()}
+                      disabled={!message.trim() || send.pending}
                       className="p-2.5 rounded-xl bg-red-600 text-white hover:bg-red-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                     >
                       <Send className="w-4 h-4" />
@@ -190,5 +155,17 @@ export function StudentInbox() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+export function StudentInbox() {
+  const conversations = useResource(() => PlatformViews.threadsWithMessages(), []);
+  const page = combineResources({ conversations });
+  return (
+    <PageResource resource={page} title="Inbox" subtitle="Messages with your professors, TAs and advisors"
+      emptyTitle="No conversations yet" renderEmpty>
+      {d => <StudentInboxView {...(d as { conversations: VM_platform.InboxConversation[] })} />}
+    </PageResource>
   );
 }

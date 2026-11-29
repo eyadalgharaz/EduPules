@@ -2,11 +2,10 @@
 // UPGRADE: Replaces all attendance mock data arrays with live
 // /api/v1/analytics/attendance-summary endpoint.
 import { useState, useEffect, useCallback } from 'react';
-import { RefreshCw, Loader2, AlertTriangle, Users, CalendarDays } from 'lucide-react';
+import { RefreshCw, Loader2, AlertTriangle,  CalendarDays } from 'lucide-react';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, Legend,
-} from 'recharts';
+  ResponsiveContainer } from 'recharts';
 import { AnalyticsExtAPI } from '../../lib/api';
 import { cn } from '../../lib/utils';
 import { Card } from '../../components/ui/Card';

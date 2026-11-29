@@ -1,3 +1,5 @@
+// DATA: Unassigned (finance) — see docs/TEAM_INTEGRATION_GUIDE.md §12
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 import { useState } from 'react';
 import {
   CreditCard,
@@ -7,9 +9,12 @@ import {
   CheckCircle,
   ShieldCheck,
   Receipt,
-  X,
-  Upload,
-} from 'lucide-react';
+  X } from 'lucide-react';
+
+import { FinanceViews } from '../../modules/unassigned/views';
+import type * as VM_unassigned from '../../modules/unassigned/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 const paymentMethods = [
   {
@@ -41,216 +46,57 @@ const paymentMethods = [
   },
 ];
 
-const initialRecentPayments = [
-  { id: 'PAY-1024', item: 'Tuition Fees', method: 'Visa / Mastercard', amount: 'EGP 12,500', status: 'Paid' },
-  { id: 'PAY-1025', item: 'Exam Registration', method: 'InstaPay', amount: 'EGP 750', status: 'Pending Review' },
-];
+// `initialRecentPayments` — now loaded from Unassigned (finance) — GET /api/v1/finance/me/payments?limit=5
+
 
 type PaymentMethod = typeof paymentMethods[number];
 
+// SECURITY: this modal previously collected card number / CVV in a plain form
+// and then showed "Payment submitted successfully" without contacting any
+// server. Card data must never touch EduPules; payments must go through a
+// PCI-DSS compliant provider's hosted checkout. Until the finance module is
+// assigned and integrated, this modal only shows the method's instructions.
 function PaymentModal({
   method,
   onClose,
-  onPaymentSuccess,
 }: {
   method: PaymentMethod;
   onClose: () => void;
-  onPaymentSuccess: (methodTitle: string) => void;
+  onPaymentSuccess?: (methodTitle: string) => void;
 }) {
-  const [success, setSuccess] = useState(false);
-
-  const handleConfirm = () => {
-    setSuccess(true);
-    onPaymentSuccess(method.title);
-    setTimeout(() => {
-      setSuccess(false);
-      onClose();
-    }, 1800);
-  };
-
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/50" onClick={onClose} />
-
       <div className="relative w-full max-w-lg bg-white dark:bg-neutral-900 rounded-2xl border border-neutral-200 dark:border-neutral-800 shadow-2xl overflow-hidden">
         <div className="flex items-start justify-between p-5 border-b border-neutral-100 dark:border-neutral-800">
           <div>
             <h2 className="text-xl font-bold text-neutral-900 dark:text-white">{method.title}</h2>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Complete your payment details
-            </p>
+            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">How to pay with this method</p>
           </div>
-
-          <button
-            onClick={onClose}
-            className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
-          >
+          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
             <X className="w-5 h-5 text-neutral-500" />
           </button>
         </div>
-
-        {success ? (
-          <div className="p-8 text-center">
-            <div className="w-14 h-14 rounded-full bg-green-100 dark:bg-green-900/20 flex items-center justify-center mx-auto mb-4">
-              <CheckCircle className="w-8 h-8 text-green-600" />
-            </div>
-            <h3 className="text-lg font-bold text-neutral-900 dark:text-white">Payment submitted successfully</h3>
-            <p className="text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-              Your payment request has been recorded.
-            </p>
+        <div className="p-5 space-y-4">
+          <ol className="list-decimal pl-5 space-y-1 text-sm text-neutral-700 dark:text-neutral-300">
+            {method.steps.map(st => <li key={st}>{st}</li>)}
+          </ol>
+          <div role="status" className="text-xs rounded-lg px-3 py-2 border border-sky-200 text-sky-700 bg-sky-50 dark:bg-sky-900/10 dark:border-sky-900/50 dark:text-sky-400">
+            Online payment is not connected yet. It will open the payment provider's secure checkout once the
+            finance module is assigned and integrated. EduPules never asks for your card number or CVV.
           </div>
-        ) : (
-          <div className="p-5 space-y-4">
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/40 rounded-xl p-4">
-              <p className="text-sm font-semibold text-neutral-900 dark:text-white">Amount Due</p>
-              <p className="text-2xl font-bold text-red-600 mt-1">EGP 12,500</p>
-              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">Tuition Fees — Spring 2025</p>
-            </div>
-
-            {method.title === 'Visa / Mastercard' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Cardholder Name</label>
-                  <input
-                    type="text"
-                    placeholder="Name on card"
-                    className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Card Number</label>
-                  <input
-                    type="text"
-                    placeholder="1234 5678 9012 3456"
-                    maxLength={19}
-                    className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Expiry Date</label>
-                    <input
-                      type="text"
-                      placeholder="MM/YY"
-                      maxLength={5}
-                      className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">CVV</label>
-                    <input
-                      type="password"
-                      placeholder="123"
-                      maxLength={4}
-                      className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {method.title === 'InstaPay' && (
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">InstaPay Mobile Number</label>
-                  <input
-                    type="text"
-                    placeholder="01xxxxxxxxx"
-                    className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Transaction Reference</label>
-                  <input
-                    type="text"
-                    placeholder="Enter transaction reference number"
-                    className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-
-                <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 p-3 text-sm">
-                  <p className="font-semibold text-neutral-900 dark:text-white">Send to:</p>
-                  <p className="text-neutral-500 dark:text-neutral-400 mt-1">edupulse@instapay</p>
-                </div>
-              </div>
-            )}
-
-            {method.title === 'Bank Transfer' && (
-              <div className="space-y-3">
-                <div className="rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 p-3 text-sm">
-                  <p><span className="font-semibold">Account Name:</span> EduPulse University</p>
-                  <p><span className="font-semibold">Account Number:</span> 1234567890</p>
-                  <p><span className="font-semibold">Bank:</span> National Bank of Egypt</p>
-                </div>
-
-                <div>
-                  <label className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">Transfer Reference</label>
-                  <input
-                    type="text"
-                    placeholder="Enter bank transfer reference"
-                    className="w-full mt-1 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
-                  />
-                </div>
-
-                <label className="flex items-center justify-center gap-2 px-3 py-3 rounded-lg border border-dashed border-neutral-300 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm text-neutral-500 dark:text-neutral-400 cursor-pointer hover:border-red-400 transition-colors">
-                  <Upload className="w-4 h-4" />
-                  Upload proof of payment
-                  <input type="file" className="hidden" />
-                </label>
-              </div>
-            )}
-
-            <div className="flex gap-3 pt-2">
-              <button
-                onClick={onClose}
-                className="flex-1 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-neutral-700 dark:text-neutral-300 text-sm font-medium hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors"
-              >
-                Cancel
-              </button>
-
-              <button
-                onClick={handleConfirm}
-                className="flex-1 py-2 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-medium transition-colors"
-              >
-                Confirm Payment
-              </button>
-            </div>
-          </div>
-        )}
+          <button onClick={onClose} className="w-full px-4 py-2 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-sm font-medium">Close</button>
+        </div>
       </div>
     </div>
   );
 }
 
-export function StudentPaymentMethods() {
+function StudentPaymentMethodsView({ initialRecentPayments }: { initialRecentPayments: VM_unassigned.RecentPaymentItem[] }) {
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethod | null>(null);
-  const [payments, setPayments] = useState(initialRecentPayments);
+  const payments = initialRecentPayments;
 
-  const handlePaymentSuccess = (methodTitle: string) => {
-    const newPayment = {
-      id: `PAY-${Date.now().toString().slice(-4)}`,
-      item: 'Tuition Fees',
-      method: methodTitle,
-      amount: 'EGP 12,500',
-      status: 'Pending Review',
-    };
-
-    setPayments(prev => [newPayment, ...prev]);
-
-    window.dispatchEvent(
-      new CustomEvent('edupulse-notification', {
-        detail: {
-          title: 'Payment Submitted',
-          message: `New payment submitted using ${methodTitle}`,
-          priority: 'medium',
-        },
-      })
-    );
-  };
+  const handlePaymentSuccess = () => { /* no fake local payment records */ };
 
   return (
     <div className="space-y-6">
@@ -391,5 +237,17 @@ export function StudentPaymentMethods() {
         />
       )}
     </div>
+  );
+}
+
+
+export function StudentPaymentMethods() {
+  const initialRecentPayments = useResource(() => FinanceViews.recentPayments(), []);
+  const page = combineResources({ initialRecentPayments });
+  return (
+    <PageResource resource={page} title="Payment Methods" subtitle="How to pay university fees"
+      emptyTitle="No payment options configured" renderEmpty>
+      {d => <StudentPaymentMethodsView {...(d as { initialRecentPayments: VM_unassigned.RecentPaymentItem[] })} />}
+    </PageResource>
   );
 }

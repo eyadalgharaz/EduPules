@@ -1,27 +1,22 @@
 // src/pages/professor/ProfessorAttendance.tsx
 // NEW: Full attendance management with QR code generation, tracking, warnings, calendar heatmap
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext, createContext } from 'react';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+import { apiFetch } from '../../lib/api';
+import { persist, failureText, toastClass, toastText } from '../../lib/contractAction';
 import {
   QrCode, Users, AlertTriangle, Calendar, Download, CheckCircle,
-  XCircle, Clock, Search, TrendingDown, RefreshCw, ChevronLeft, ChevronRight,
-} from 'lucide-react';
+  XCircle, Clock, Search, TrendingDown, RefreshCw } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-// ─── Mock Data ─────────────────────────────────────────────────────────────────
-const arabStudents = [
-  { id: 's1', name: 'Ahmed Hassan', email: 'ahmed.hassan@uni.edu' },
-  { id: 's2', name: 'Fatima Ali', email: 'fatima.ali@uni.edu' },
-  { id: 's3', name: 'Mohamed Ibrahim', email: 'mohamed.ibrahim@uni.edu' },
-  { id: 's4', name: 'Sara Mahmoud', email: 'sara.mahmoud@uni.edu' },
-  { id: 's5', name: 'Omar Khalid', email: 'omar.khalid@uni.edu' },
-  { id: 's6', name: 'Nour Adel', email: 'nour.adel@uni.edu' },
-  { id: 's7', name: 'Youssef Samir', email: 'youssef.samir@uni.edu' },
-  { id: 's8', name: 'Layla Mostafa', email: 'layla.mostafa@uni.edu' },
-  { id: 's9', name: 'Karim Nasser', email: 'karim.nasser@uni.edu' },
-  { id: 's10', name: 'Hana Sayed', email: 'hana.sayed@uni.edu' },
-  { id: 's11', name: 'Amr Fathy', email: 'amr.fathy@uni.edu' },
-  { id: 's12', name: 'Rania Gomaa', email: 'rania.gomaa@uni.edu' },
-];
+// ─── Data: Team 1 · Academic attendance ────────────────────────────────────────
+//   roster   GET /api/v1/me/students?view=roster
+//   sessions GET /api/v1/attendance/sessions?scope=mine (records included)
+//   QR code  POST /api/v1/attendance/sessions  → server-issued, time-limited code
+// Previously: 12 hardcoded students, 6 generated sessions, Math.random() codes.
+interface RosterStudent { id: string; name: string; email: string }
+
 
 type AttStatus = 'present' | 'absent' | 'late' | 'excused';
 
@@ -33,47 +28,21 @@ interface LectureSession {
   records: { studentId: string; status: AttStatus }[];
 }
 
-const sessions: LectureSession[] = [
-  {
-    id: 'ses1', date: '2025-10-01', topic: 'Introduction to Complexity', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 10 ? 'present' : i < 11 ? 'late' : 'absent' })),
-  },
-  {
-    id: 'ses2', date: '2025-10-08', topic: 'Sorting Algorithms', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 9 ? 'present' : i < 10 ? 'excused' : 'absent' })),
-  },
-  {
-    id: 'ses3', date: '2025-10-15', topic: 'Dynamic Programming', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 11 ? 'present' : 'absent' })),
-  },
-  {
-    id: 'ses4', date: '2025-10-22', topic: 'Graph Algorithms', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 8 ? 'present' : i < 10 ? 'late' : 'absent' })),
-  },
-  {
-    id: 'ses5', date: '2025-10-29', topic: 'Greedy Algorithms', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 10 ? 'present' : i < 11 ? 'late' : 'absent' })),
-  },
-  {
-    id: 'ses6', date: '2025-11-05', topic: 'NP-Completeness', courseCode: 'CS301',
-    records: arabStudents.map((s, i) => ({ studentId: s.id, status: i < 9 ? 'present' : 'absent' })),
-  },
-];
+
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function generateCode(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
+const AttendanceData = createContext<{ arabStudents: RosterStudent[]; sessions: LectureSession[] }>({ arabStudents: [], sessions: [] });
+const useAttendanceData = () => useContext(AttendanceData);
 
-function getStudentAttendance(studentId: string) {
+function getStudentAttendance(studentId: string, sessions: LectureSession[]) {
   const total = sessions.length;
   const present = sessions.filter(s => {
     const rec = s.records.find(r => r.studentId === studentId);
     return rec?.status === 'present' || rec?.status === 'late';
   }).length;
   const absent = total - present;
-  const pct = Math.round((present / total) * 100);
-  const absentPct = Math.round((absent / total) * 100);
+  const pct = total ? Math.round((present / total) * 100) : 0;
+  const absentPct = total ? Math.round((absent / total) * 100) : 0;
   return { total, present, absent, pct, absentPct };
 }
 
@@ -93,19 +62,23 @@ const statusIcon = (s: AttStatus) => {
 
 // ─── QR Code Generator Tab ────────────────────────────────────────────────────
 function QRCodeTab() {
+  const { sessions } = useAttendanceData();
+  const courseOptions = Array.from(new Set(sessions.map(x => x.courseCode)));
   const [code, setCode] = useState<string | null>(null);
   const [topic, setTopic] = useState('');
-  const [course, setCourse] = useState('CS301');
+  const [course, setCourse] = useState(courseOptions[0] ?? '');
   const [countdown, setCountdown] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const handleGenerate = () => {
     if (!topic) { showMsg('Please enter a lecture topic first'); return; }
-    const newCode = generateCode();
-    setCode(newCode);
-    setCountdown(300); // 5 minutes
+    // Server-issued attendance code (previously Math.random() in the browser).
+    void apiFetch<{ id: string; code: string; expires_in_seconds: number }>('/attendance/sessions', {
+      method: 'POST', body: JSON.stringify({ course_code: course, topic, check_in: 'code' }),
+    }).then(r => { setCode(r.code); setCountdown(r.expires_in_seconds); })
+      .catch(e => showMsg('✗ ' + failureText(e)));
   };
 
   useEffect(() => {
@@ -139,7 +112,7 @@ function QRCodeTab() {
               onChange={e => setCourse(e.target.value)}
               className="w-full px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500/20"
             >
-              {['CS301 – Advanced Algorithms', 'MATH201 – Linear Algebra', 'PHYS401 – Quantum Physics', 'CHEM101 – General Chemistry', 'BIO301 – Molecular Biology'].map(c => (
+              {courseOptions.map(c => (
                 <option key={c}>{c}</option>
               ))}
             </select>
@@ -227,10 +200,11 @@ function QRCodeTab() {
 
 // ─── Tracking Tab ─────────────────────────────────────────────────────────────
 function TrackingTab() {
+  const { arabStudents, sessions } = useAttendanceData();
   const [search, setSearch] = useState('');
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
 
-  const students = arabStudents.map(s => ({ ...s, ...getStudentAttendance(s.id) }));
+  const students = arabStudents.map(s => ({ ...s, ...getStudentAttendance(s.id, sessions) }));
   const filtered = students.filter(s => s.name.toLowerCase().includes(search.toLowerCase()));
   const atRisk = students.filter(s => s.absentPct >= 25);
 
@@ -398,26 +372,28 @@ function TrackingTab() {
 
 // ─── Session View Tab ─────────────────────────────────────────────────────────
 function SessionsTab() {
+  const { arabStudents, sessions } = useAttendanceData();
   const [selectedSession, setSelectedSession] = useState<LectureSession>(sessions[sessions.length - 1]);
   const [records, setRecords] = useState<Record<string, AttStatus>>({});
   const [toast, setToast] = useState<string | null>(null);
 
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   useEffect(() => {
     const init: Record<string, AttStatus> = {};
-    selectedSession.records.forEach(r => { init[r.studentId] = r.status; });
+    selectedSession?.records.forEach(r => { init[r.studentId] = r.status; });
     setRecords(init);
   }, [selectedSession]);
 
   const presentCount = Object.values(records).filter(s => s === 'present' || s === 'late').length;
   const absentCount = Object.values(records).filter(s => s === 'absent').length;
 
+  if (!selectedSession) return <p className="text-sm text-neutral-500 text-center py-10">No attendance sessions recorded yet.</p>;
+
   return (
     <div className="space-y-4">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm">
-          ✓ {toast}
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm max-w-md`}>{toastText(toast)}
         </div>
       )}
 
@@ -461,7 +437,7 @@ function SessionsTab() {
           <p className="text-xs text-neutral-400">{selectedSession.date} · {selectedSession.courseCode}</p>
         </div>
         <button
-          onClick={() => showMsg('Attendance sheet saved')}
+          onClick={() => void persist(showMsg, 'Attendance sheet saved', 'PUT', `/attendance/sessions/${selectedSession.id}/records`, { records: Object.entries(records).map(([student_id, status]) => ({ student_id, status })) })}
           className="px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors"
         >
           Save Changes
@@ -506,7 +482,8 @@ function SessionsTab() {
 // ─── Main Component ───────────────────────────────────────────────────────────
 type Tab = 'qr' | 'tracking' | 'sessions';
 
-export function ProfessorAttendance() {
+function ProfessorAttendanceView() {
+  const { arabStudents, sessions } = useAttendanceData();
   const [tab, setTab] = useState<Tab>('qr');
 
   const tabs: { id: Tab; label: string; icon: React.ElementType }[] = [
@@ -527,7 +504,7 @@ export function ProfessorAttendance() {
         {[
           { label: 'Total Sessions', value: sessions.length, color: 'text-blue-600' },
           { label: 'Avg Attendance', value: '84%', color: 'text-emerald-600' },
-          { label: 'Students at Risk', value: arabStudents.filter(s => getStudentAttendance(s.id).absentPct >= 25).length, color: 'text-red-600' },
+          { label: 'Students at Risk', value: arabStudents.filter(s => getStudentAttendance(s.id, sessions).absentPct >= 25).length, color: 'text-red-600' },
           { label: 'Total Students', value: arabStudents.length, color: 'text-neutral-900 dark:text-white' },
         ].map(({ label, value, color }) => (
           <div key={label} className="bg-white dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-xl p-4 text-center">
@@ -560,5 +537,22 @@ export function ProfessorAttendance() {
       {tab === 'tracking' && <TrackingTab />}
       {tab === 'sessions' && <SessionsTab />}
     </div>
+  );
+}
+
+
+export function ProfessorAttendance() {
+  const arabStudents = useResource(() => apiFetch<RosterStudent[]>('/me/students?view=roster'), []);
+  const sessions = useResource(() => apiFetch<LectureSession[]>('/attendance/sessions?scope=mine&include=records'), []);
+  const page = combineResources({ arabStudents, sessions });
+  return (
+    <PageResource resource={page} title="Attendance" subtitle="QR check-in, tracking and session management"
+      emptyTitle="No students or sessions yet" renderEmpty>
+      {d => (
+        <AttendanceData.Provider value={d as { arabStudents: RosterStudent[]; sessions: LectureSession[] }}>
+          <ProfessorAttendanceView />
+        </AttendanceData.Provider>
+      )}
+    </PageResource>
   );
 }

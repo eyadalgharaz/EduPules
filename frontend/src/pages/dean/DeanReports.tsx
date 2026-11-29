@@ -3,6 +3,14 @@
 import { useState } from 'react';
 import { FileText, Download, Calendar, BarChart2, Users, GraduationCap, BookOpen, Building2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import { persist, toastClass, toastText } from '../../lib/contractAction';
+import { useResource } from '../../lib/useResource';
+import { ResourceState } from '../../components/ui/ResourceState';
+import { apiFetch } from '../../lib/api';
+
+// DATA: report catalogue is UI config; generation → Team 1 POST /academic/reports;
+// history → Team 3 GET /export-jobs?type=academic_report (previously 4 invented entries).
+interface ExportJob { name: string; date: string; size: string; fmt: string; url?: string }
 
 const reportTemplates = [
   {
@@ -53,27 +61,28 @@ const reportTemplates = [
 ];
 
 export function DeanReports() {
-  const [dateFrom, setDateFrom] = useState('2025-01-01');
-  const [dateTo, setDateTo] = useState('2025-05-31');
+  const [dateFrom, setDateFrom] = useState(`${new Date().getFullYear()}-01-01`);
+  const [dateTo, setDateTo] = useState(new Date().toISOString().slice(0, 10));
   const [generating, setGenerating] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const history = useResource(() => apiFetch<ExportJob[]>('/export-jobs?type=academic_report'), []);
+  const recentReports = history.data ?? [];
 
   const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 3500); };
 
-  const handleGenerate = (reportId: string, format: string) => {
+  // Real request (Team 1 · POST /academic/reports → Team 3 export job). Previously a 2 s timer + fake toast.
+  const handleGenerate = async (reportId: string, format: string) => {
     const report = reportTemplates.find(r => r.id === reportId);
     setGenerating(reportId + format);
-    setTimeout(() => {
-      setGenerating(null);
-      showToast(`${report?.title} (${format}) generated and ready for download`);
-    }, 2000);
+    await persist(showToast, `${report?.title} (${format}) requested — you will be notified when it is ready`, 'POST', '/academic/reports', { template_id: reportId, format: format.toLowerCase(), params: { from: dateFrom, to: dateTo } });
+    setGenerating(null);
   };
 
   return (
     <div className="space-y-5">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2">
-          <Download className="w-4 h-4" /> {toast}
+        <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium flex items-center gap-2 max-w-md`}>
+          <Download className="w-4 h-4" /> {toastText(toast)}
         </div>
       )}
 
@@ -180,13 +189,10 @@ export function DeanReports() {
         <div className="p-4 border-b border-neutral-100 dark:border-neutral-800">
           <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Recent Reports</h3>
         </div>
+        {history.status !== 'ready' && history.status !== 'empty' && <div className="p-4"><ResourceState resource={history} compact>{() => null}</ResourceState></div>}
         <div className="divide-y divide-neutral-100 dark:divide-neutral-800">
-          {[
-            { name: 'End-of-Semester Report — Fall 2024', date: '2025-01-15', size: '2.4 MB', fmt: 'PDF' },
-            { name: 'Course Analysis — Fall 2024', date: '2025-01-10', size: '1.8 MB', fmt: 'Excel' },
-            { name: 'College Summary — Q4 2024', date: '2025-01-05', size: '0.9 MB', fmt: 'PDF' },
-            { name: 'Instructor Performance — S1 2024', date: '2024-07-20', size: '1.2 MB', fmt: 'PDF' },
-          ].map((r, i) => (
+          {recentReports.length === 0 && <p className="px-4 py-6 text-sm text-neutral-500 text-center">No reports generated yet.</p>}
+          {recentReports.map((r, i) => (
             <div key={i} className="flex items-center justify-between px-4 py-3 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors">
               <div className="flex items-center gap-3">
                 <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center text-xs font-bold text-white', r.fmt === 'PDF' ? 'bg-red-600' : 'bg-green-600')}>
@@ -198,7 +204,7 @@ export function DeanReports() {
                 </div>
               </div>
               <button
-                onClick={() => showToast(`${r.name} downloaded`)}
+                onClick={() => { if (r.url) window.open(r.url, '_blank', 'noopener'); }} disabled={!r.url} title={r.url ? 'Download' : 'File not available'}
                 className="p-2 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
               >
                 <Download className="w-4 h-4" />

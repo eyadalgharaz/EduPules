@@ -1,0 +1,1 @@
+{ "status": 403, "body": { "error": { "code": "auth.forbidden", "message": "missing permission academic.grades.publish" } } }

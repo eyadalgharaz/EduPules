@@ -1,3 +1,5 @@
+// DATA: Team 1 · Academic (course workspace) + Team 3 (announcements, messages, notifications, export jobs)
+// Every action calls its contract endpoint; toasts report the real outcome.
 // src/pages/professor/CourseDetail.tsx
 import { useState } from 'react';
 import {
@@ -5,14 +7,15 @@ import {
   Plus, Upload, File, Video, Presentation, Trash2, ChevronDown,
   ChevronRight, Bell, Send, AlertTriangle, Download, Edit2,
   CheckCircle, XCircle, Clock, Search, Mail, Megaphone, TrendingUp,
-  TrendingDown, Minus as MinusIcon, Award,
-} from 'lucide-react';
+    Award } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { QuizBuilderModal, type QuizDraft } from '../../components/professor/QuizBuilderModal';
-import {
-  courseModules, assessments, assignments, gradebookEntries, announcements,
-  type ProfCourse, type Assessment, type Announcement,
-} from '../../lib/professorMockData';
+import type { ProfCourse, Assessment, Announcement, CourseModule, GradebookEntry, Assignment } from '../../modules/academic/professorTypes';
+import { CourseViews, type CourseRosterEntry } from '../../modules/academic/courseViews';
+import { useResource } from '../../lib/useResource';
+import { ResourceState } from '../../components/ui/ResourceState';
+import { persist, toastClass, toastText, failureText } from '../../lib/contractAction';
+import { apiFetch } from '../../lib/api';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell,
 } from 'recharts';
@@ -24,17 +27,8 @@ interface Props {
   onBack: () => void;
 }
 
-// ─── Mock enrolled students ───────────────────────────────────────────────────
-const enrolledStudents = [
-  { id: 's1', name: 'Alice Johnson', email: 'alice.j@uni.edu', gpa: 3.8, attendance: 95, risk: 'Normal' },
-  { id: 's2', name: 'Bob Smith', email: 'bob.s@uni.edu', gpa: 2.4, attendance: 68, risk: 'High' },
-  { id: 's3', name: 'Carol White', email: 'carol.w@uni.edu', gpa: 1.9, attendance: 55, risk: 'Critical' },
-  { id: 's4', name: 'David Brown', email: 'david.b@uni.edu', gpa: 3.2, attendance: 88, risk: 'Low' },
-  { id: 's5', name: 'Emma Wilson', email: 'emma.w@uni.edu', gpa: 3.9, attendance: 98, risk: 'Normal' },
-  { id: 's6', name: 'Frank Davis', email: 'frank.d@uni.edu', gpa: 2.7, attendance: 72, risk: 'Low' },
-  { id: 's7', name: 'Grace Martinez', email: 'grace.m@uni.edu', gpa: 3.5, attendance: 91, risk: 'Normal' },
-  { id: 's8', name: 'Henry Taylor', email: 'henry.t@uni.edu', gpa: 2.1, attendance: 60, risk: 'High' },
-];
+// Roster now loaded from Team 1 · GET /api/v1/courses/{id}/students
+
 
 const riskColor: Record<string, string> = {
   Normal: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-900/20 dark:text-emerald-400',
@@ -46,12 +40,21 @@ const riskColor: Record<string, string> = {
 // ─── Sub-tabs ─────────────────────────────────────────────────────────────────
 
 function ContentTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.modules(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <ContentTabView courseId={courseId} courseModules={d} />}
+    </ResourceState>
+  );
+}
+
+function ContentTabView({ courseModules, courseId }: { courseId: string ; courseModules: CourseModule[] }) {
   const modules = courseModules.filter(m => m.courseId === courseId);
   const [expanded, setExpanded] = useState<string[]>([modules[0]?.id || '']);
   const [toast, setToast] = useState<string | null>(null);
 
   const toggle = (id: string) => setExpanded(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const fileIcon = (type: string) => {
     if (type === 'pdf') return <File className="w-4 h-4 text-red-500" />;
@@ -62,14 +65,14 @@ function ContentTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Course Modules</h3>
         <div className="flex gap-2">
-          <button onClick={() => showToast('Upload dialog opened')} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors">
+          <button onClick={() => persist(showToast, 'File uploaded', 'POST', `/courses/${courseId}/files`)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors">
             <Upload className="w-3.5 h-3.5" /> Upload File
           </button>
-          <button onClick={() => showToast('New module created')} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
+          <button onClick={() => persist(showToast, 'New module created', 'POST', `/courses/${courseId}/modules`, { title: 'New module' })} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
             <Plus className="w-3.5 h-3.5" /> Add Module
           </button>
         </div>
@@ -108,12 +111,12 @@ function ContentTab({ courseId }: { courseId: string }) {
                         <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">{file.name}</p>
                         <p className="text-xs text-neutral-400">{file.size} · {file.uploadedAt}</p>
                       </div>
-                      <button onClick={() => showToast(`Deleted ${file.name}`)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-red-500 text-neutral-400 transition-all">
+                      <button onClick={() => persist(showToast, `Deleted ${file.name}`, 'DELETE', `/courses/${courseId}/files/${file.id}`)} className="opacity-0 group-hover:opacity-100 p-1 rounded hover:text-red-500 text-neutral-400 transition-all">
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
-                  <button onClick={() => showToast('File uploaded to module')} className="w-full flex items-center justify-center gap-2 py-2 text-xs text-neutral-400 hover:text-red-600 border border-dashed border-neutral-200 dark:border-neutral-700 rounded-lg hover:border-red-400 dark:hover:border-red-600 transition-all">
+                  <button onClick={() => persist(showToast, 'File uploaded to module', 'POST', `/courses/${courseId}/modules/${mod.id}/files`)} className="w-full flex items-center justify-center gap-2 py-2 text-xs text-neutral-400 hover:text-red-600 border border-dashed border-neutral-200 dark:border-neutral-700 rounded-lg hover:border-red-400 dark:hover:border-red-600 transition-all">
                     <Plus className="w-3 h-3" /> Add file to this module
                   </button>
                 </div>
@@ -126,22 +129,31 @@ function ContentTab({ courseId }: { courseId: string }) {
   );
 }
 
-function StudentsTab({ courseId: _courseId }: { courseId: string }) {
+function StudentsTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.roster(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <StudentsTabView courseId={courseId} enrolledStudents={d} />}
+    </ResourceState>
+  );
+}
+
+function StudentsTabView({ enrolledStudents, courseId }: { courseId: string ; enrolledStudents: CourseRosterEntry[] }) {
   const [search, setSearch] = useState('');
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const filtered = enrolledStudents.filter(s => s.name.toLowerCase().includes(search.toLowerCase()) || s.email.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div className="relative max-w-sm flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students..." className="w-full pl-9 pr-4 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" />
         </div>
-        <button onClick={() => showToast('Warning sent to all at-risk students')} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-orange-300 dark:border-orange-700 text-orange-600 dark:text-orange-400 text-sm font-medium hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors">
+        <button onClick={() => persist(showToast, 'Warning sent to all at-risk students', 'POST', '/notifications', { recipient: { role: 'student', context: { course_id: courseId, risk: ['High', 'Critical'] } }, title: 'Academic warning', message: 'Your instructor has flagged your course progress.', category: 'academic.warning', priority: 'high' })} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-orange-300 dark:border-orange-700 text-orange-600 dark:text-orange-400 text-sm font-medium hover:bg-orange-50 dark:hover:bg-orange-900/20 transition-colors">
           <AlertTriangle className="w-4 h-4" /> Send Warning to At-Risk
         </button>
       </div>
@@ -171,23 +183,23 @@ function StudentsTab({ courseId: _courseId }: { courseId: string }) {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={cn('text-sm font-bold', s.gpa < 2 ? 'text-red-600' : s.gpa < 2.5 ? 'text-orange-600' : s.gpa < 3 ? 'text-amber-600' : 'text-emerald-600')}>{s.gpa.toFixed(1)}</span>
+                    <span className={cn('text-sm font-bold', s.gpa === null ? 'text-neutral-400' : s.gpa < 2 ? 'text-red-600' : s.gpa < 2.5 ? 'text-orange-600' : s.gpa < 3 ? 'text-amber-600' : 'text-emerald-600')}>{s.gpa === null ? '—' : s.gpa.toFixed(1)}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
                       <div className="w-16 h-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
-                        <div className={cn('h-full rounded-full', s.attendance < 60 ? 'bg-red-500' : s.attendance < 75 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${s.attendance}%` }} />
+                        <div className={cn('h-full rounded-full', (s.attendance ?? 0) < 60 ? 'bg-red-500' : (s.attendance ?? 0) < 75 ? 'bg-amber-500' : 'bg-emerald-500')} style={{ width: `${s.attendance ?? 0}%` }} />
                       </div>
-                      <span className="text-xs text-neutral-500">{s.attendance}%</span>
+                      <span className="text-xs text-neutral-500">{s.attendance === null ? '—' : `${s.attendance}%`}</span>
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold', riskColor[s.risk])}>{s.risk}</span>
+                    <span className={cn('px-2 py-0.5 rounded-full text-xs font-semibold', s.risk ? riskColor[s.risk] : 'text-neutral-500 bg-neutral-100 dark:bg-neutral-800')}>{s.risk ?? 'Not assessed'}</span>
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1">
-                      <button onClick={() => showToast(`Email sent to ${s.name}`)} title="Send Email" className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-neutral-400 hover:text-blue-600 transition-colors"><Mail className="w-3.5 h-3.5" /></button>
-                      <button onClick={() => showToast(`Warning sent to ${s.name}`)} title="Send Warning" className="p-1.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 text-neutral-400 hover:text-orange-600 transition-colors"><AlertTriangle className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => persist(showToast, `Message sent to ${s.name}`, 'POST', '/messages/threads', { recipient_user_id: s.id, context: { course_id: courseId } })} title="Send Email" className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-neutral-400 hover:text-blue-600 transition-colors"><Mail className="w-3.5 h-3.5" /></button>
+                      <button onClick={() => persist(showToast, `Warning sent to ${s.name}`, 'POST', '/notifications', { recipient: { user_id: s.id }, title: 'Academic warning', message: 'Your instructor has flagged your course progress.', category: 'academic.warning', priority: 'high' })} title="Send Warning" className="p-1.5 rounded-lg hover:bg-orange-50 dark:hover:bg-orange-900/20 text-neutral-400 hover:text-orange-600 transition-colors"><AlertTriangle className="w-3.5 h-3.5" /></button>
                     </div>
                   </td>
                 </tr>
@@ -201,11 +213,20 @@ function StudentsTab({ courseId: _courseId }: { courseId: string }) {
 }
 
 function AssessmentsTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.assessments(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <AssessmentsTabView courseId={courseId} assessments={d} />}
+    </ResourceState>
+  );
+}
+
+function AssessmentsTabView({ assessments, courseId }: { courseId: string ; assessments: Assessment[] }) {
   const [showBuilder, setShowBuilder] = useState(false);
   const [quizzes, setQuizzes] = useState<Assessment[]>(assessments.filter(a => a.courseId === courseId && a.type !== 'assignment'));
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const handleSaveQuiz = (draft: QuizDraft) => {
     const newA: Assessment = {
@@ -214,8 +235,8 @@ function AssessmentsTab({ courseId }: { courseId: string }) {
       attempts: draft.attempts, totalPoints: draft.questions.reduce((s, q) => s + q.points, 0),
       submissions: 0, questions: draft.questions,
     };
-    setQuizzes(prev => [newA, ...prev]);
-    showToast(`Quiz "${draft.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`);
+    void persist(showToast, `Quiz "${draft.title}" ${draft.status === 'published' ? 'published' : 'saved as draft'}`,
+      'POST', `/courses/${courseId}/assessments`, newA).then(ok => { if (ok) setQuizzes(prev => [newA, ...prev]); });
   };
 
   const statusStyle = (s: string) => {
@@ -226,7 +247,7 @@ function AssessmentsTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
       {showBuilder && <QuizBuilderModal courseId={courseId} onClose={() => setShowBuilder(false)} onSave={d => { handleSaveQuiz(d); setShowBuilder(false); }} />}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Quizzes & Exams</h3>
@@ -276,14 +297,14 @@ function AssessmentsTab({ courseId }: { courseId: string }) {
                 <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300 mb-2">Question Analysis</p>
                 <div className="space-y-1">
                   {a.questions.slice(0, 3).map((q, i) => {
-                    const correctRate = Math.floor(Math.random() * 50) + 40;
+                    const correctRate = (q as { correctRate?: number | null }).correctRate ?? null; // from Team 1 assessment analytics; previously Math.random()
                     return (
                       <div key={q.id} className="flex items-center gap-3">
                         <span className="text-xs text-neutral-400 w-4">Q{i+1}</span>
                         <div className="flex-1 h-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-full overflow-hidden">
-                          <div className={cn('h-full rounded-full', correctRate >= 70 ? 'bg-emerald-500' : correctRate >= 50 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${correctRate}%` }} />
+                          <div className={cn('h-full rounded-full', correctRate === null ? 'bg-neutral-300' : correctRate >= 70 ? 'bg-emerald-500' : correctRate >= 50 ? 'bg-amber-500' : 'bg-red-500')} style={{ width: `${correctRate ?? 0}%` }} />
                         </div>
-                        <span className="text-xs text-neutral-500 w-10 text-right">{correctRate}%</span>
+                        <span className="text-xs text-neutral-500 w-10 text-right">{correctRate === null ? '—' : `${correctRate}%`}</span>
                       </div>
                     );
                   })}
@@ -297,13 +318,22 @@ function AssessmentsTab({ courseId }: { courseId: string }) {
   );
 }
 
-function GradebookTab({ courseId: _courseId }: { courseId: string }) {
+function GradebookTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.gradebook(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <GradebookTabView courseId={courseId} gradebookEntries={d} />}
+    </ResourceState>
+  );
+}
+
+function GradebookTabView({ gradebookEntries, courseId }: { courseId: string ; gradebookEntries: GradebookEntry[] }) {
   const [search, setSearch] = useState('');
   const [editingCell, setEditingCell] = useState<{ studentId: string; col: string } | null>(null);
   const [entries, setEntries] = useState(gradebookEntries);
   const [toast, setToast] = useState<string | null>(null);
 
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const columns = ['Quiz #1', 'Midterm', 'Assignment', 'Final'];
   const filtered = entries.filter(e => e.studentName.toLowerCase().includes(search.toLowerCase()));
@@ -324,7 +354,7 @@ function GradebookTab({ courseId: _courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
 
       {/* Stats row */}
       <div className="grid grid-cols-4 gap-3">
@@ -363,10 +393,10 @@ function GradebookTab({ courseId: _courseId }: { courseId: string }) {
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search students..." className="w-full pl-9 pr-4 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500" />
         </div>
         <div className="flex gap-2">
-          <button onClick={() => showToast('Exported to Excel')} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
+          <button onClick={() => persist(showToast, 'Export started (Excel)', 'POST', '/export-jobs', { type: 'gradebook', format: 'xlsx', params: { course_id: courseId } })} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
             <Download className="w-3.5 h-3.5" /> Export Excel
           </button>
-          <button onClick={() => showToast('Exported to PDF')} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
+          <button onClick={() => persist(showToast, 'Export started (PDF)', 'POST', '/export-jobs', { type: 'gradebook', format: 'pdf', params: { course_id: courseId } })} className="flex items-center gap-2 px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
             <Download className="w-3.5 h-3.5" /> Export PDF
           </button>
         </div>
@@ -403,14 +433,20 @@ function GradebookTab({ courseId: _courseId }: { courseId: string }) {
                             autoFocus
                             type="number" min={0} max={100}
                             defaultValue={entry.scores[col] ?? ''}
-                            onBlur={e => {
+                            onBlur={async e => {
+                              // Total and letter grade are computed by Team 1 (regulation-driven)
+                              // and returned by the API — no client-side grading engine.
                               const val = parseInt(e.target.value);
-                              setEntries(prev => prev.map(en => en.studentId === entry.studentId ? {
-                                ...en, scores: { ...en.scores, [col]: isNaN(val) ? null : val },
-                                total: calcTotal({ ...en.scores, [col]: isNaN(val) ? null : val }),
-                                letterGrade: calcLetter(calcTotal({ ...en.scores, [col]: isNaN(val) ? null : val })),
-                              } : en));
                               setEditingCell(null);
+                              try {
+                                const updated = await apiFetch<GradebookEntry>(`/courses/${courseId}/gradebook/${entry.studentId}`, {
+                                  method: 'PUT', body: JSON.stringify({ component: col, score: isNaN(val) ? null : val }),
+                                });
+                                setEntries(prev => prev.map(en => en.studentId === entry.studentId ? updated : en));
+                                showToast('Grade saved');
+                              } catch (err) {
+                                showToast('✗ ' + failureText(err));
+                              }
                             }}
                             className="w-16 text-center text-sm border border-red-400 rounded-lg py-1 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:outline-none"
                           />
@@ -440,19 +476,20 @@ function GradebookTab({ courseId: _courseId }: { courseId: string }) {
   );
 }
 
-function calcTotal(scores: Record<string, number | null>): number {
-  const vals = Object.values(scores).filter((v): v is number => v !== null);
-  return vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
-}
-function calcLetter(t: number): string {
-  if (t >= 90) return 'A'; if (t >= 80) return 'B'; if (t >= 70) return 'C'; if (t >= 60) return 'D'; return 'F';
+function AssignmentsTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.assignments(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <AssignmentsTabView courseId={courseId} assignments={d} />}
+    </ResourceState>
+  );
 }
 
-function AssignmentsTab({ courseId }: { courseId: string }) {
+function AssignmentsTabView({ assignments, courseId }: { courseId: string ; assignments: Assignment[] }) {
   const courseAssignments = assignments.filter(a => a.courseId === courseId);
   const [selectedAsgn, setSelectedAsgn] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const statusIcon = (s: string) => {
     if (s === 'submitted') return <CheckCircle className="w-4 h-4 text-emerald-500" />;
@@ -462,10 +499,10 @@ function AssignmentsTab({ courseId }: { courseId: string }) {
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Assignments</h3>
-        <button onClick={() => showToast('Create assignment dialog opened')} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
+        <button onClick={() => persist(showToast, 'Assignment created', 'POST', `/courses/${courseId}/assignments`, { title: 'New assignment' })} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
           <Plus className="w-3.5 h-3.5" /> Create Assignment
         </button>
       </div>
@@ -491,7 +528,7 @@ function AssignmentsTab({ courseId }: { courseId: string }) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <button onClick={() => showToast('All submissions downloaded as ZIP')} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-medium text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
+                  <button onClick={() => persist(showToast, 'Submissions export started', 'POST', '/export-jobs', { type: 'assignment_submissions', format: 'zip', params: { course_id: courseId, assignment_id: asgn.id } })} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-xs font-medium text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
                     <Download className="w-3 h-3" /> ZIP
                   </button>
                   <button onClick={() => setSelectedAsgn(isOpen ? null : asgn.id)} className="px-3 py-1.5 rounded-lg bg-neutral-100 dark:bg-neutral-800 text-xs font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700 transition-colors">
@@ -548,7 +585,7 @@ function AssignmentsTab({ courseId }: { courseId: string }) {
                           </td>
                           <td className="px-4 py-2.5">
                             {sub.status !== 'missing' && (
-                              <button onClick={() => showToast(`Grade saved for ${sub.studentName}`)} className="text-xs text-red-600 hover:text-red-700 font-medium">Save</button>
+                              <button onClick={() => persist(showToast, `Grade saved for ${sub.studentName}`, 'PUT', `/courses/${courseId}/assignments/${asgn.id}/submissions/${sub.id}/grade`, { score: sub.score ?? null, feedback: sub.feedback ?? null })} className="text-xs text-red-600 hover:text-red-700 font-medium">Save</button>
                             )}
                           </td>
                         </tr>
@@ -566,23 +603,35 @@ function AssignmentsTab({ courseId }: { courseId: string }) {
 }
 
 function AnnouncementsTab({ courseId }: { courseId: string }) {
+  const r = useResource(() => CourseViews.announcements(courseId), [courseId]);
+  return (
+    <ResourceState resource={r} renderEmpty>
+      {d => <AnnouncementsTabView courseId={courseId} announcements={d} />}
+    </ResourceState>
+  );
+}
+
+function AnnouncementsTabView({ announcements, courseId }: { courseId: string ; announcements: Announcement[] }) {
   const [anns, setAnns] = useState<Announcement[]>(announcements.filter(a => a.courseId === courseId));
   const [showForm, setShowForm] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const handleSend = () => {
     if (!newTitle || !newBody) return;
-    setAnns(prev => [{ id: `an-${Date.now()}`, courseId, title: newTitle, body: newBody, createdAt: new Date().toISOString().split('T')[0], hasAttachment: false }, ...prev]);
-    setNewTitle(''); setNewBody(''); setShowForm(false);
-    showToast('Announcement sent to all enrolled students');
+    void persist(showToast, 'Announcement sent to all enrolled students', 'POST', '/announcements',
+      { title: newTitle, body: newBody, audience: { course_id: courseId }, status: 'published' }).then(ok => {
+      if (!ok) return;
+      setAnns(prev => [{ id: `an-${Date.now()}`, courseId, title: newTitle, body: newBody, createdAt: new Date().toISOString().split('T')[0], hasAttachment: false }, ...prev]);
+      setNewTitle(''); setNewBody(''); setShowForm(false);
+    });
   };
 
   return (
     <div className="space-y-4">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
       <div className="flex items-center justify-between">
         <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Announcements</h3>
         <button onClick={() => setShowForm(!showForm)} className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
@@ -596,7 +645,7 @@ function AnnouncementsTab({ courseId }: { courseId: string }) {
           <textarea rows={3} value={newBody} onChange={e => setNewBody(e.target.value)} placeholder="Write your announcement..." className="w-full px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-800 text-sm text-neutral-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500 resize-none" />
           <div className="flex justify-end gap-2">
             <button onClick={() => setShowForm(false)} className="px-3 py-1.5 text-sm text-neutral-500 hover:text-neutral-700 transition-colors">Cancel</button>
-            <button onClick={() => showToast('Saved as draft')} className="px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">Save Draft</button>
+            <button onClick={() => persist(showToast, 'Saved as draft', 'POST', '/announcements', { title: newTitle, body: newBody, audience: { course_id: courseId }, status: 'draft' })} className="px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">Save Draft</button>
             <button onClick={handleSend} className="flex items-center gap-2 px-4 py-1.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors"><Send className="w-3.5 h-3.5" /> Send Now</button>
           </div>
         </div>
@@ -624,7 +673,7 @@ function AnnouncementsTab({ courseId }: { courseId: string }) {
   );
 }
 
-function SettingsTab({ course, onSave }: { course: ProfCourse; onSave: () => void }) {
+function SettingsTab({ course, onSave }: { course: ProfCourse; onSave: (body: unknown) => void }) {
   const [form, setForm] = useState({ name: course.name, description: course.description, credits: course.credits, semester: course.semester });
   const [breakdown, setBreakdown] = useState({ ...course.gradeBreakdown });
   return (
@@ -648,7 +697,7 @@ function SettingsTab({ course, onSave }: { course: ProfCourse; onSave: () => voi
         ))}
       </div>
       <div className="flex justify-end">
-        <button onClick={onSave} className="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">Save Changes</button>
+        <button onClick={() => onSave({ ...form, grade_breakdown: breakdown })} className="px-5 py-2.5 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">Save Changes</button>
       </div>
     </div>
   );
@@ -659,7 +708,7 @@ function SettingsTab({ course, onSave }: { course: ProfCourse; onSave: () => voi
 export function CourseDetail({ course, onBack }: Props) {
   const [activeTab, setActiveTab] = useState<Tab>('content');
   const [toast, setToast] = useState<string | null>(null);
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const tabs: { id: Tab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'content', label: 'Content', icon: BookOpen },
@@ -673,7 +722,7 @@ export function CourseDetail({ course, onBack }: Props) {
 
   return (
     <div className="space-y-5">
-      {toast && <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2 rounded-lg text-sm shadow-lg">✓ {toast}</div>}
+      {toast && <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2 rounded-lg text-sm shadow-lg max-w-md`}>{toastText(toast)}</div>}
 
       {/* Header */}
       <div>
@@ -696,7 +745,7 @@ export function CourseDetail({ course, onBack }: Props) {
               { icon: TrendingUp, label: 'Analytics', color: 'text-blue-600' },
               { icon: Send, label: 'Message All', color: 'text-neutral-600' },
             ].map(({ icon: Icon, label, color }) => (
-              <button key={label} onClick={() => showToast(`${label} opened`)} className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors', color, 'dark:text-neutral-300')}>
+              <button key={label} onClick={() => showToast(`✗ ${label} is not available yet`)} className={cn('flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-sm font-medium hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors', color, 'dark:text-neutral-300')}>
                 <Icon className="w-4 h-4" /> {label}
               </button>
             ))}
@@ -744,7 +793,7 @@ export function CourseDetail({ course, onBack }: Props) {
         {activeTab === 'gradebook' && <GradebookTab courseId={course.id} />}
         {activeTab === 'assignments' && <AssignmentsTab courseId={course.id} />}
         {activeTab === 'announcements' && <AnnouncementsTab courseId={course.id} />}
-        {activeTab === 'settings' && <SettingsTab course={course} onSave={() => showToast('Course settings saved')} />}
+        {activeTab === 'settings' && <SettingsTab course={course} onSave={body => void persist(showToast, 'Course settings saved', 'PUT', `/courses/${course.id}`, body)} />}
       </div>
     </div>
   );

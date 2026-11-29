@@ -4,6 +4,9 @@
 //         "Data Panel" entry pointing to /admin/data-panel.
 
 import { AIAssistant } from '../AIAssistant';
+import { useResource } from '../../lib/useResource';
+import { ResourceState } from '../ui/ResourceState';
+import { PlatformAPI } from '../../modules/platform/api';
 import { useState, useCallback } from 'react';
 import { Outlet, useLocation, useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -86,12 +89,18 @@ const roleNavItems: Record<string, { label: string; path: string; icon: React.El
   ],
 };
 
-const notifications = [
-  { id: 1, title: 'Absence Alert',   message: 'Omar Khalid reached 26% absence rate',          time: '5 min ago', priority: 'high'   },
-  { id: 2, title: 'Low Grade Alert', message: 'Layla Mostafa scored below 60% on Midterm',     time: '1 hr ago',  priority: 'high'   },
-  { id: 3, title: 'New Forum Post',  message: 'Youssef Samir asked about Knapsack problem',    time: '2 hr ago',  priority: 'medium' },
-  { id: 4, title: 'New Message',     message: 'Ahmed Hassan sent a question about deadline',   time: '3 hr ago',  priority: 'medium' },
-];
+// Header notifications: Team 3 · GET /api/v1/analytics/notifications (implemented legacy path).
+// Previously 4 hardcoded alerts were shown to every user.
+function timeAgo(iso: string | null): string {
+  if (!iso) return '';
+  const diff = Math.max(0, Date.now() - new Date(iso).getTime());
+  const m = Math.round(diff / 60000);
+  if (m < 60) return `${m} min ago`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `${h} hr ago`;
+  return `${Math.round(h / 24)} d ago`;
+}
+
 
 const roleLabel: Record<string, string> = {
   ta:        'Teaching Assistant',
@@ -109,6 +118,9 @@ export function DashboardLayout() {
   const [sidebarOpen,       setSidebarOpen]       = useState(true);
   const [mobileMenuOpen,    setMobileMenuOpen]    = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notifRes = useResource(() => PlatformAPI.notifications.list(10), [user?.id], { enabled: !!user, isEmpty: d => d.notifications.length === 0 });
+  const notifications = (notifRes.data?.notifications ?? []).map(n => ({ ...n, time: timeAgo(n.created_at) }));
+  const unreadCount = notifRes.data?.unread ?? 0;
 
   // Wait for token validation to complete before redirecting
   if (isInitializing) {
@@ -273,7 +285,7 @@ export function DashboardLayout() {
                 className="relative p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
               >
                 <Bell className="w-4 h-4 text-neutral-400" />
-                <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-600 rounded-full" />
+                {unreadCount > 0 && <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 bg-red-600 rounded-full" aria-label={`${unreadCount} unread`} />}
               </button>
 
               {notificationsOpen && (
@@ -282,6 +294,7 @@ export function DashboardLayout() {
                     <h3 className="text-sm font-semibold text-neutral-900 dark:text-white">Notifications</h3>
                   </div>
                   <div className="divide-y divide-neutral-100 dark:divide-neutral-800 max-h-64 overflow-y-auto">
+                    {notifRes.status !== 'ready' && <div className="p-3"><ResourceState resource={notifRes} compact emptyTitle="No notifications">{() => null}</ResourceState></div>}
                     {notifications.map(n => (
                       <div key={n.id} className="p-3 hover:bg-neutral-50 dark:hover:bg-neutral-800 transition-colors">
                         <div className="flex items-start gap-2.5">

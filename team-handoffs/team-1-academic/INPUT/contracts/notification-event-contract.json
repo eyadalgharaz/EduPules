@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/notification-event-contract.json",
+  "title": "Event envelope + notification intake contract",
+  "x-contract": {
+    "name": "notification-event-contract",
+    "version": "1.0.0",
+    "owner": "team-3-platform",
+    "consumers": ["team-1-academic", "team-2-ai"],
+    "summary": "Defines (1) the envelope every domain event uses, (2) the platform events Team 3 emits, and (3) how producers ask Team 3 to notify people — either implicitly via a subscribed event type or explicitly via NotificationRequest.",
+    "python_interface": "EventPublisher.publish(envelope: dict) -> None  — writes to platform.event_outbox inside the caller's transaction",
+    "http": {
+      "send_notification": "POST /api/v1/notifications (NotificationRequest) → 202 {id}",
+      "list_mine": "GET /api/v1/notifications?unread=true → {items: Notification[]}",
+      "mark_read": "POST /api/v1/notifications/{id}/read → 204"
+    },
+    "subscribed_event_types": {
+      "ai.risk.alert_raised": "template risk_alert — recipients: advisor(s) of the student, department head if severity=critical; student only if institution setting notifications.notify_student_on_risk = true",
+      "ai.intervention.created": "template intervention_assigned — recipients: assigned advisor, student",
+      "ai.intervention.completed": "template intervention_completed — recipients: student, creator",
+      "academic.grade.published": "template grade_published — recipient: student",
+      "academic.attendance.threshold_crossed": "template attendance_warning — recipients: student, section instructors"
+    }
+  },
+  "$defs": {
+    "EventEnvelope": {
+      "type": "object",
+      "required": ["event_id", "event_type", "event_version", "occurred_at", "producer", "subject", "data"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "type": "string", "format": "uuid" },
+        "event_type": { "type": "string", "pattern": "^(academic|ai|platform)\\.[a-z_]+\\.[a-z_]+$" },
+        "event_version": { "type": "integer", "minimum": 1 },
+        "occurred_at": { "type": "string", "format": "date-time" },
+        "producer": { "type": "string", "enum": ["team-1-academic", "team-2-ai", "team-3-platform"] },
+        "subject": {
+          "type": "object",
+          "required": ["type", "id"],
+          "properties": {
+            "type": { "type": "string", "enum": ["student", "section", "course", "user", "intervention", "alert", "risk_assessment"] },
+            "id": { "type": "string", "format": "uuid" }
+          },
+          "additionalProperties": false
+        },
+        "correlation_id": { "type": ["string", "null"] },
+        "data": { "type": "object" }
+      }
+    },
+    "NotificationRequest": {
+      "type": "object",
+      "description": "Explicit request to notify. Prefer events; use this for user-initiated messages (e.g. professor 'send warning').",
+      "required": ["recipient", "title", "message", "category"],
+      "additionalProperties": false,
+      "properties": {
+        "recipient": {
+          "type": "object",
+          "description": "Exactly one targeting mode.",
+          "properties": {
+            "user_id": { "type": "string" },
+            "role": { "type": "string" },
+            "context": { "type": "object", "description": "audience narrowing, e.g. {course_id}, {section_id}, {student_id}" }
+          },
+          "additionalProperties": false
+        },
+        "title": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "pattern": "^[a-z]+(\\.[a-z_]+)+$", "examples": ["academic.warning", "academic.low_grade", "course.custom_alert"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"], "default": "medium" },
+        "channels": { "type": "array", "items": { "type": "string", "enum": ["in_app", "email", "sms"] }, "default": ["in_app"] },
+        "source_event_id": { "type": ["string", "null"] }
+      }
+    },
+    "Notification": {
+      "type": "object",
+      "required": ["id", "title", "message", "priority", "read", "category", "created_at"],
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "priority": { "type": "string", "enum": ["low", "medium", "high"] },
+        "read": { "type": "boolean" },
+        "category": { "type": "string" },
+        "link": { "type": ["string", "null"], "description": "SPA route, e.g. /ta/interventions" },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "PlatformUserCreatedData": {
+      "type": "object",
+      "required": ["user_id", "email", "roles"],
+      "properties": {
+        "user_id": { "type": "string", "format": "uuid" },
+        "email": { "type": "string", "format": "email" },
+        "roles": { "type": "array", "items": { "type": "string" } },
+        "external_ref": { "type": ["string", "null"], "description": "e.g. student number supplied at import, used by Team 1 to link the academic profile" }
+      }
+    }
+  },
+  "$ref": "#/$defs/EventEnvelope"
+}

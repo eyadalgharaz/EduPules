@@ -1,0 +1,215 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/authentication-contract.json",
+  "title": "EduPules Authentication Contract",
+  "x-contract": {
+    "name": "authentication-contract",
+    "version": "1.0.0",
+    "owner": "team-3-platform",
+    "consumers": [
+      "team-1-academic",
+      "team-2-ai",
+      "frontend"
+    ],
+    "status": "approved",
+    "summary": "How every module authenticates requests and obtains the caller's identity and permissions without depending on Team 3's implementation."
+  },
+  "x-token": {
+    "type": "JWT",
+    "algorithm": "HS256 (dev) / RS256 (production, JWKS at /api/v1/auth/.well-known/jwks.json)",
+    "header": "Authorization: Bearer <access_token>",
+    "access_token_ttl_minutes": 30,
+    "refresh_token": "opaque, rotating, httpOnly Secure SameSite=Strict cookie 'edupules_refresh' (or body for non-browser clients); 14 days; reuse detection revokes the family",
+    "issuer": "edupules",
+    "audience": "edupules-api",
+    "legacy_compatibility": "Current backend issues HS256 tokens with claims {sub: <int user id>, role: <string>, exp}. Consumers must accept both shapes until contract 2.0.0 (legacy removed)."
+  },
+  "x-endpoints": {
+    "login": "POST /api/v1/auth/login  {email, password} → TokenPair",
+    "refresh": "POST /api/v1/auth/refresh → TokenPair",
+    "logout": "POST /api/v1/auth/logout → 204 (revokes refresh token / session)",
+    "me": "GET /api/v1/auth/me → Principal",
+    "jwks": "GET /api/v1/auth/.well-known/jwks.json (production)"
+  },
+  "x-python-interface": {
+    "module": "edupules_auth (team-1-academic/INPUT/auth-provider, team-2-ai/INPUT/auth-provider)",
+    "protocol": "IdentityProvider",
+    "methods": {
+      "authenticate(token: str) -> Principal": "verify token; raise AuthError(code='auth.unauthenticated') on failure",
+      "get_user(user_id: str) -> UserIdentity | None": "display data for another user (name, email) — never query platform tables",
+      "has_permission(principal, permission: str, scope: dict | None) -> bool": "RBAC + scope evaluation"
+    },
+    "fastapi_dependencies": {
+      "get_principal": "Depends → Principal (401 on failure)",
+      "require_permission(permission, scope_from=None)": "Depends → Principal (403 if missing)"
+    },
+    "implementations": {
+      "dev": "DevIdentityProvider — fixtures/identities.json, accepts tokens 'dev:<identity-key>' and locally signed dev JWTs. Refuses to load when ENVIRONMENT=production.",
+      "platform": "PlatformIdentityProvider — verifies JWT locally (shared secret / JWKS) and calls Team 3 /api/v1/auth/me and /api/v1/users/{id} for identity data."
+    },
+    "selection": "env AUTH_PROVIDER = dev | platform (default: platform)"
+  },
+  "type": "object",
+  "$defs": {
+    "TokenPair": {
+      "type": "object",
+      "required": [
+        "access_token",
+        "token_type",
+        "expires_in"
+      ],
+      "properties": {
+        "access_token": {
+          "type": "string"
+        },
+        "token_type": {
+          "const": "Bearer"
+        },
+        "expires_in": {
+          "type": "integer",
+          "description": "seconds"
+        },
+        "refresh_token": {
+          "type": "string",
+          "description": "only for non-browser clients"
+        }
+      }
+    },
+    "AccessTokenClaims": {
+      "type": "object",
+      "required": [
+        "sub",
+        "exp",
+        "iat",
+        "iss",
+        "aud",
+        "sid",
+        "roles"
+      ],
+      "properties": {
+        "sub": {
+          "type": "string",
+          "format": "uuid",
+          "description": "platform.users.id"
+        },
+        "exp": {
+          "type": "integer"
+        },
+        "iat": {
+          "type": "integer"
+        },
+        "iss": {
+          "const": "edupules"
+        },
+        "aud": {
+          "const": "edupules-api"
+        },
+        "sid": {
+          "type": "string",
+          "description": "session id (platform.user_sessions.id) for revocation"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "role keys, informational; authorization uses permissions"
+        },
+        "perm_ver": {
+          "type": "integer",
+          "description": "permission cache version; mismatch forces /auth/me refresh"
+        }
+      }
+    },
+    "Principal": {
+      "type": "object",
+      "description": "The authenticated caller as seen by any module.",
+      "required": [
+        "user_id",
+        "email",
+        "display_name",
+        "roles",
+        "permissions",
+        "scopes",
+        "is_active"
+      ],
+      "properties": {
+        "user_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "legacy_user_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "description": "deprecated, transition only"
+        },
+        "email": {
+          "type": "string",
+          "format": "email"
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z]+(\\.[a-z_]+)+$"
+          }
+        },
+        "scopes": {
+          "$ref": "#/$defs/Scopes"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "locale": {
+          "type": "string",
+          "default": "en"
+        }
+      }
+    },
+    "Scopes": {
+      "type": "object",
+      "description": "Organisational scopes attached to the caller's ROLE ASSIGNMENTS (platform.user_roles.scope). Team 3 owns these. Object-level academic scopes (sections taught, advisees, own student record) are resolved by Team 1's AcademicScopeResolver from academic data — Team 3 never stores them.",
+      "properties": {
+        "faculty_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "department_ids": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "all": {
+          "type": "boolean",
+          "description": "institution-wide (e.g. Dean, Institution Admin)"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "principal": {
+      "$ref": "#/$defs/Principal"
+    }
+  },
+  "x-academic-profile-link": {
+    "owner": "team-1-academic",
+    "endpoint": "GET /api/v1/me/academic-profile → {student_id: uuid|null, staff_id: uuid|null}",
+    "python": "AcademicScopeResolver.resolve(principal) -> {student_id, staff_id, section_ids, advisee_student_ids}",
+    "note": "Keeps identity (Team 3) and academic membership (Team 1) independent."
+  }
+}

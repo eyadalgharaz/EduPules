@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/roles-permissions-contract.json",
+  "title": "Roles & permissions contract",
+  "x-contract": {
+    "name": "roles-permissions-contract",
+    "version": "1.0.0",
+    "owner": "team-3-platform",
+    "consumers": ["team-1-academic", "team-2-ai", "frontend"],
+    "principles": [
+      "Authorization checks PERMISSIONS, never role names. Roles are configurable bundles of permissions stored in platform.roles / platform.role_permissions.",
+      "Each module OWNS its permission keys (prefix = module) and registers them in this catalogue via PR to Team 3.",
+      "Object scope (which students/sections) is evaluated by the owning module using 'scope_rule'.",
+      "Institutions may rename roles, add roles, or change bundles without code changes. The 8 roles below are DEFAULT seeds for a new installation (system configuration, not demo data)."
+    ]
+  },
+  "type": "object",
+  "required": ["permissions", "default_roles"],
+  "properties": {
+    "permissions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "owner", "description", "scope_rule"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^(academic|ai|platform)\\.[a-z_]+\\.[a-z_]+$" },
+          "owner": { "enum": ["team-1-academic", "team-2-ai", "team-3-platform"] },
+          "description": { "type": "string" },
+          "scope_rule": { "enum": ["none", "institution", "faculty", "department", "section_teacher", "advisee", "self"] }
+        },
+        "additionalProperties": false
+      }
+    },
+    "default_roles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "name", "permissions"],
+        "properties": {
+          "key": { "type": "string" },
+          "name": { "type": "string" },
+          "system": { "type": "boolean", "description": "cannot be deleted (super_admin)" },
+          "permissions": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    }
+  },
+  "permissions": [
+    { "key": "platform.users.read", "owner": "team-3-platform", "description": "View user accounts", "scope_rule": "institution" },
+    { "key": "platform.users.manage", "owner": "team-3-platform", "description": "Create/edit/disable users, reset passwords", "scope_rule": "institution" },
+    { "key": "platform.roles.manage", "owner": "team-3-platform", "description": "Create roles, edit role permissions, assign roles", "scope_rule": "institution" },
+    { "key": "platform.settings.read", "owner": "team-3-platform", "description": "Read institution settings & branding", "scope_rule": "none" },
+    { "key": "platform.settings.manage", "owner": "team-3-platform", "description": "Change institution settings & branding", "scope_rule": "institution" },
+    { "key": "platform.announcements.publish", "owner": "team-3-platform", "description": "Publish announcements to an audience", "scope_rule": "department" },
+    { "key": "platform.notifications.send", "owner": "team-3-platform", "description": "Send direct notifications", "scope_rule": "section_teacher" },
+    { "key": "platform.messages.use", "owner": "team-3-platform", "description": "Use direct messaging", "scope_rule": "self" },
+    { "key": "platform.audit.read", "owner": "team-3-platform", "description": "Read audit logs", "scope_rule": "institution" },
+    { "key": "platform.imports.run", "owner": "team-3-platform", "description": "Run import jobs", "scope_rule": "institution" },
+    { "key": "platform.exports.run", "owner": "team-3-platform", "description": "Run export jobs", "scope_rule": "department" },
+    { "key": "platform.admin_panel.use", "owner": "team-3-platform", "description": "Generic data panel (super admin only, audited)", "scope_rule": "institution" },
+
+    { "key": "academic.structure.read", "owner": "team-1-academic", "description": "Read faculties, departments, programs, calendars", "scope_rule": "none" },
+    { "key": "academic.structure.manage", "owner": "team-1-academic", "description": "Manage faculties, departments, programs, years, semesters, regulations", "scope_rule": "faculty" },
+    { "key": "academic.students.read", "owner": "team-1-academic", "description": "Read student academic profiles", "scope_rule": "section_teacher" },
+    { "key": "academic.students.manage", "owner": "team-1-academic", "description": "Create/update student academic records", "scope_rule": "department" },
+    { "key": "academic.courses.manage", "owner": "team-1-academic", "description": "Manage courses, offerings, sections, prerequisites", "scope_rule": "department" },
+    { "key": "academic.enrollments.manage", "owner": "team-1-academic", "description": "Enroll/drop students (registrar)", "scope_rule": "department" },
+    { "key": "academic.enrollments.self", "owner": "team-1-academic", "description": "Register for own sections", "scope_rule": "self" },
+    { "key": "academic.grades.read", "owner": "team-1-academic", "description": "Read grades", "scope_rule": "section_teacher" },
+    { "key": "academic.grades.enter", "owner": "team-1-academic", "description": "Enter/edit grade components (draft)", "scope_rule": "section_teacher" },
+    { "key": "academic.grades.publish", "owner": "team-1-academic", "description": "Publish final grades", "scope_rule": "section_teacher" },
+    { "key": "academic.attendance.record", "owner": "team-1-academic", "description": "Record attendance", "scope_rule": "section_teacher" },
+    { "key": "academic.attendance.read", "owner": "team-1-academic", "description": "Read attendance", "scope_rule": "section_teacher" },
+    { "key": "academic.transcripts.issue", "owner": "team-1-academic", "description": "Issue official transcripts", "scope_rule": "institution" },
+    { "key": "academic.reports.generate", "owner": "team-1-academic", "description": "Generate academic reports", "scope_rule": "department" },
+    { "key": "academic.self.read", "owner": "team-1-academic", "description": "Read own academic record", "scope_rule": "self" },
+
+    { "key": "ai.risk.read", "owner": "team-2-ai", "description": "Read risk assessments & explanations", "scope_rule": "advisee" },
+    { "key": "ai.risk.read_self", "owner": "team-2-ai", "description": "Read own risk summary (if institution allows)", "scope_rule": "self" },
+    { "key": "ai.predictions.run", "owner": "team-2-ai", "description": "Trigger predictions / batch scoring", "scope_rule": "institution" },
+    { "key": "ai.simulation.run", "owner": "team-2-ai", "description": "Run what-if simulations", "scope_rule": "self" },
+    { "key": "ai.analytics.read", "owner": "team-2-ai", "description": "AI dashboards, forecasts, insights", "scope_rule": "department" },
+    { "key": "ai.models.manage", "owner": "team-2-ai", "description": "Train, evaluate, promote model versions", "scope_rule": "institution" },
+    { "key": "ai.interventions.manage", "owner": "team-2-ai", "description": "Create/update intervention plans and actions", "scope_rule": "advisee" },
+    { "key": "ai.interventions.read", "owner": "team-2-ai", "description": "Read intervention plans", "scope_rule": "advisee" }
+  ],
+  "default_roles": [
+    { "key": "super_admin", "name": "Super Admin", "system": true, "permissions": ["*"] },
+    { "key": "institution_admin", "name": "Institution Admin", "permissions": ["platform.users.read", "platform.users.manage", "platform.roles.manage", "platform.settings.read", "platform.settings.manage", "platform.announcements.publish", "platform.audit.read", "platform.imports.run", "platform.exports.run", "academic.structure.read", "academic.structure.manage"] },
+    { "key": "dean", "name": "Dean", "permissions": ["platform.settings.read", "platform.announcements.publish", "platform.exports.run", "academic.structure.read", "academic.students.read", "academic.grades.read", "academic.attendance.read", "academic.reports.generate", "ai.risk.read", "ai.analytics.read", "ai.interventions.read", "ai.interventions.manage"] },
+    { "key": "department_head", "name": "Department Head", "permissions": ["platform.settings.read", "platform.announcements.publish", "platform.exports.run", "academic.structure.read", "academic.students.read", "academic.courses.manage", "academic.grades.read", "academic.attendance.read", "academic.reports.generate", "ai.risk.read", "ai.analytics.read", "ai.interventions.read"] },
+    { "key": "professor", "name": "Professor", "permissions": ["platform.settings.read", "platform.notifications.send", "platform.messages.use", "platform.announcements.publish", "academic.structure.read", "academic.students.read", "academic.grades.read", "academic.grades.enter", "academic.grades.publish", "academic.attendance.record", "academic.attendance.read", "academic.reports.generate", "ai.risk.read", "ai.analytics.read"] },
+    { "key": "teaching_assistant", "name": "Teaching Assistant", "permissions": ["platform.settings.read", "platform.messages.use", "platform.notifications.send", "academic.structure.read", "academic.students.read", "academic.grades.read", "academic.grades.enter", "academic.attendance.record", "academic.attendance.read"] },
+    { "key": "academic_advisor", "name": "Academic Advisor", "permissions": ["platform.settings.read", "platform.messages.use", "platform.notifications.send", "academic.structure.read", "academic.students.read", "academic.grades.read", "academic.attendance.read", "ai.risk.read", "ai.interventions.read", "ai.interventions.manage", "ai.simulation.run"] },
+    { "key": "student", "name": "Student", "permissions": ["platform.settings.read", "platform.messages.use", "academic.structure.read", "academic.self.read", "academic.enrollments.self", "ai.simulation.run", "ai.risk.read_self"] }
+  ],
+  "x-legacy-role-mapping": {
+    "admin": "institution_admin (+ super_admin for the first installation account)",
+    "professor": "professor",
+    "ta": "teaching_assistant",
+    "advisor": "academic_advisor",
+    "student": "student",
+    "note": "The legacy frontend shows Dean pages under role 'admin'. During transition, give legacy admins both institution_admin and dean."
+  }
+}

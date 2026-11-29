@@ -1,26 +1,28 @@
+// DATA: Team 1 · Academic — see team-handoffs/team-1-academic/OUTPUT/academic-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/student/StudentDocuments.tsx
 // Document requests, administrative requests, and student profile
 
 import { useState } from 'react';
-import { FileText, Clock, CheckCircle2, XCircle, Plus, Download, User, Bell } from 'lucide-react';
+import { FileText, Clock, CheckCircle2, XCircle, Plus, Download, User } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 import { cn } from '../../lib/utils';
 
+import { AcademicViews } from '../../modules/academic/views';
+import type * as VM_academic from '../../modules/academic/viewModels';
+import { useResource, combineResources, useMutation } from '../../lib/useResource';
+import { AcademicAPI } from '../../modules/academic/api';
+import { PageResource, MutationError } from '../../components/ui/ResourceState';
+
 type DocTab = 'documents' | 'requests' | 'profile';
 
-const documentRequests = [
-  { id: 'DOC-2024-089', type: 'Enrollment Certificate', status: 'ready', requested: 'Oct 1, 2024', completed: 'Oct 3, 2024', note: 'Available for pickup at Registrar, Room A-201' },
-  { id: 'DOC-2024-072', type: 'Official Transcript', status: 'processing', requested: 'Sep 28, 2024', completed: null, note: 'Processing in progress. Expected by Oct 7.' },
-  { id: 'DOC-2024-051', type: 'Grade Statement – Spring 2024', status: 'ready', requested: 'Sep 10, 2024', completed: 'Sep 12, 2024', note: 'Digital copy available for download.' },
-];
+// `documentRequests` — now loaded from Team 1 · Academic — GET /api/v1/document-requests?category=document
 
-const adminRequests = [
-  { id: 'REQ-2024-012', type: 'Grade Appeal – MATH101', status: 'under_review', submitted: 'Sep 20', updated: 'Sep 25', priority: 'medium' },
-  { id: 'REQ-2024-008', type: 'Course Withdrawal – ENG301', status: 'approved', submitted: 'Sep 5', updated: 'Sep 8', priority: 'high' },
-  { id: 'REQ-2024-003', type: 'Semester Study Plan Change', status: 'rejected', submitted: 'Aug 30', updated: 'Sep 2', priority: 'low' },
-];
+
+// `adminRequests` — now loaded from Team 1 · Academic — GET /api/v1/document-requests?category=administrative
+
 
 const docTypes = ['Enrollment Certificate', 'Official Transcript', 'Grade Statement', 'Student ID Replacement', 'Graduation Certificate', 'Medical Leave Letter'];
 const reqTypes = ['Course Withdrawal', 'Grade Appeal', 'Semester Postponement', 'Department Transfer', 'Complaint / Grievance', 'Accommodation Request'];
@@ -34,38 +36,10 @@ const statusMap = {
   rejected: { label: 'Rejected', color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-900/20', icon: XCircle },
 };
 
-const studentProfile = {
-  personal: {
-    fullName: 'Bob Smith',
-    arabicName: 'بوب سميث',
-    nationalId: '29801234567890',
-    dob: 'January 15, 2000',
-    nationality: 'Egyptian',
-    gender: 'Male',
-    phone: '+20 100 234 5678',
-    email: 'bob.smith@university.edu',
-    address: '45 Tahrir St, Cairo, Egypt',
-  },
-  academic: {
-    studentId: 'STU-20240078',
-    major: 'Computer Science',
-    faculty: 'Faculty of Engineering',
-    year: '3rd Year',
-    enrollment: 'Fall 2022',
-    advisor: 'Dr. Amr Hassan',
-    creditHours: '78 / 130',
-    gpa: '3.15',
-    status: 'Active',
-  },
-  emergency: {
-    name: 'Mary Smith',
-    relation: 'Mother',
-    phone: '+20 100 987 6543',
-    email: 'mary.smith@gmail.com',
-  }
-};
+// `studentProfile` — now loaded from Team 1 · Academic — GET /api/v1/students/me/profile
 
-export function StudentDocuments() {
+
+function StudentDocumentsView({ documentRequests, adminRequests, studentProfile }: { documentRequests: VM_academic.DocumentRequestView[]; adminRequests: VM_academic.AdminRequestView[]; studentProfile: VM_academic.StudentProfileView }) {
   const [tab, setTab] = useState<DocTab>('documents');
   const [showDocForm, setShowDocForm] = useState(false);
   const [showReqForm, setShowReqForm] = useState(false);
@@ -73,10 +47,22 @@ export function StudentDocuments() {
   const [selectedReqType, setSelectedReqType] = useState('');
   const [reqNote, setReqNote] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const submitReq = useMutation(AcademicAPI.requests.create);
 
-  const handleSubmit = () => {
-    setSubmitted(true);
-    setTimeout(() => { setSubmitted(false); setShowDocForm(false); setShowReqForm(false); setSelectedDocType(''); setSelectedReqType(''); setReqNote(''); }, 2000);
+  // Real submission (Team 1 · POST /api/v1/document-requests). The previous
+  // version showed "Submitted!" after a timeout without sending anything.
+  const handleSubmit = async () => {
+    setSubmitted(false);
+    const isDoc = showDocForm;
+    const r = await submitReq.run({
+      category: isDoc ? 'document' : 'administrative',
+      type: isDoc ? selectedDocType : selectedReqType,
+      notes: isDoc ? undefined : reqNote || undefined,
+    });
+    if (r) {
+      setSubmitted(true);
+      setShowDocForm(false); setShowReqForm(false); setSelectedDocType(''); setSelectedReqType(''); setReqNote('');
+    }
   };
 
   const tabs: { id: DocTab; label: string }[] = [
@@ -128,8 +114,9 @@ export function StudentDocuments() {
                 </div>
                 <div className="flex gap-2 justify-end">
                   <Button variant="secondary" onClick={() => setShowDocForm(false)}>Cancel</Button>
-                  <Button variant="primary" disabled={!selectedDocType} onClick={handleSubmit}>
-                    {submitted ? '✅ Submitted!' : 'Submit Request'}
+                  <MutationError error={submitReq.error} />
+                  <Button variant="primary" disabled={!selectedDocType || submitReq.pending} onClick={handleSubmit}>
+                    {submitReq.pending ? 'Submitting…' : submitted ? '✅ Submitted!' : 'Submit Request'}
                   </Button>
                 </div>
               </div>
@@ -196,8 +183,9 @@ export function StudentDocuments() {
                 </div>
                 <div className="flex gap-2 justify-end">
                   <Button variant="secondary" onClick={() => setShowReqForm(false)}>Cancel</Button>
-                  <Button variant="primary" disabled={!selectedReqType} onClick={handleSubmit}>
-                    {submitted ? '✅ Submitted!' : 'Submit Request'}
+                  <MutationError error={submitReq.error} />
+                  <Button variant="primary" disabled={!selectedReqType || submitReq.pending} onClick={handleSubmit}>
+                    {submitReq.pending ? 'Submitting…' : submitted ? '✅ Submitted!' : 'Submit Request'}
                   </Button>
                 </div>
               </div>
@@ -250,7 +238,6 @@ export function StudentDocuments() {
             { title: 'Personal Information', icon: User, data: studentProfile.personal },
             { title: 'Academic Information', icon: FileText, data: studentProfile.academic },
           ].map(section => {
-            const Icon = section.icon;
             return (
               <Card key={section.title} title={section.title}>
                 <div className="space-y-3">
@@ -304,5 +291,19 @@ export function StudentDocuments() {
         </div>
       )}
     </div>
+  );
+}
+
+
+export function StudentDocuments() {
+  const documentRequests = useResource(() => AcademicViews.myDocumentRequests(), []);
+  const adminRequests = useResource(() => AcademicViews.myAdministrativeRequests(), []);
+  const studentProfile = useResource(() => AcademicViews.myProfile(), []);
+  const page = combineResources({ documentRequests, adminRequests, studentProfile });
+  return (
+    <PageResource resource={page} title="Documents & Requests" subtitle="Official documents, administrative requests and your profile"
+      emptyTitle="No requests yet" renderEmpty>
+      {d => <StudentDocumentsView {...(d as { documentRequests: VM_academic.DocumentRequestView[]; adminRequests: VM_academic.AdminRequestView[]; studentProfile: VM_academic.StudentProfileView })} />}
+    </PageResource>
   );
 }

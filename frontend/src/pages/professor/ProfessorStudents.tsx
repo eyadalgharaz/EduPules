@@ -1,23 +1,29 @@
+// DATA: Team 1 (GET /me/students) + Team 2 (GET /ai/risk/students?scope=mine). Previously mockData.
 import { useState } from 'react';
 import { Search, Filter, Mail, TrendingUp, TrendingDown, Minus, UserCheck } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { ProgressBar } from '../../components/ui/ProgressBar';
-import { mockStudents, mockRiskAssessments } from '../../lib/mockData';
 import { cn } from '../../lib/utils';
+
+import { AcademicAPI } from '../../modules/academic/api';
+import { AIAPI2 } from '../../modules/ai/api';
+import type { Student, RiskAssessment } from '../../types';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 type SortKey = 'name' | 'gpa' | 'risk' | 'year';
 type RiskFilter = 'all' | 'Normal' | 'Low' | 'High' | 'Critical';
 
-export function ProfessorStudents() {
+function ProfessorStudentsView({ studentList, riskList }: { studentList: Student[]; riskList: RiskAssessment[] }) {
   const [search, setSearch] = useState('');
   const [sortKey, setSortKey] = useState<SortKey>('risk');
   const [riskFilter, setRiskFilter] = useState<RiskFilter>('all');
   const [selectedStudent, setSelectedStudent] = useState<string | null>(null);
 
-  const students = mockStudents.map(s => ({
+  const students = studentList.map(s => ({
     ...s,
-    risk: mockRiskAssessments.find(r => r.student_id === s.id),
+    risk: riskList.find(r => r.student_id === s.id),
   }));
 
   const filtered = students
@@ -55,7 +61,7 @@ export function ProfessorStudents() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Students</h1>
-        <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">{mockStudents.length} students enrolled across your courses</p>
+        <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">{studentList.length} students enrolled across your courses</p>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -237,5 +243,18 @@ export function ProfessorStudents() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+export function ProfessorStudents() {
+  const studentList = useResource(() => AcademicAPI.professor.students(), []);
+  const riskList = useResource(() => AIAPI2.risk.forMyStudents(), []);
+  const page = combineResources({ studentList, riskList });
+  return (
+    <PageResource resource={page} title="Students" subtitle="Students enrolled across your courses"
+      emptyTitle="No students enrolled in your courses" renderEmpty>
+      {d => <ProfessorStudentsView {...(d as { studentList: Student[]; riskList: RiskAssessment[] })} />}
+    </PageResource>
   );
 }

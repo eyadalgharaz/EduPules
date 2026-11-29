@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/shared-entities.json",
+  "title": "Shared entity references",
+  "description": "Minimal, stable reference shapes for entities that cross module boundaries. A *reference* carries only identity + display label; full data is fetched from the owner. Referencing teams store only the id.",
+  "x-contract": {
+    "name": "shared-entities",
+    "version": "1.0.0",
+    "owner": "integration",
+    "consumers": ["team-1-academic", "team-2-ai", "team-3-platform", "frontend"],
+    "entity_owners": {
+      "UserRef": "team-3-platform",
+      "StudentRef": "team-1-academic",
+      "StaffRef": "team-1-academic",
+      "FacultyRef": "team-1-academic",
+      "DepartmentRef": "team-1-academic",
+      "ProgramRef": "team-1-academic",
+      "AcademicYearRef": "team-1-academic",
+      "SemesterRef": "team-1-academic",
+      "CourseRef": "team-1-academic",
+      "SectionRef": "team-1-academic",
+      "AssessmentRef": "team-1-academic",
+      "RiskAssessmentRef": "team-2-ai",
+      "InterventionRef": "team-2-ai",
+      "AlertRef": "team-2-ai",
+      "NotificationRef": "team-3-platform"
+    },
+    "rules": [
+      "IDs are UUID strings. 'code' fields are human identifiers and may change only via the owner's API.",
+      "A reference never carries grades, GPA, risk scores or PII beyond 'label'.",
+      "Consumers must tolerate unknown extra properties (forward compatibility)."
+    ]
+  },
+  "$defs": {
+    "Uuid": { "type": "string", "format": "uuid" },
+    "UserRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "user" }, "id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "StudentRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "student" }, "id": { "$ref": "#/$defs/Uuid" }, "user_id": { "$ref": "#/$defs/Uuid" }, "student_number": { "type": "string" }, "label": { "type": "string" } } },
+    "StaffRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "staff" }, "id": { "$ref": "#/$defs/Uuid" }, "user_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "FacultyRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "faculty" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "label": { "type": "string" } } },
+    "DepartmentRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "department" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "faculty_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "ProgramRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "program" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "label": { "type": "string" } } },
+    "AcademicYearRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "academic_year" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string", "examples": ["2026/2027"] } } },
+    "SemesterRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "semester" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string", "examples": ["2026-FALL"] }, "academic_year_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "CourseRef": { "type": "object", "required": ["id", "type", "code"], "properties": { "type": { "const": "course" }, "id": { "$ref": "#/$defs/Uuid" }, "code": { "type": "string" }, "label": { "type": "string" } } },
+    "SectionRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "section" }, "id": { "$ref": "#/$defs/Uuid" }, "course_id": { "$ref": "#/$defs/Uuid" }, "semester_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "AssessmentRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "assessment" }, "id": { "$ref": "#/$defs/Uuid" }, "section_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "RiskAssessmentRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "risk_assessment" }, "id": { "$ref": "#/$defs/Uuid" }, "student_id": { "$ref": "#/$defs/Uuid" } } },
+    "InterventionRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "intervention" }, "id": { "$ref": "#/$defs/Uuid" }, "student_id": { "$ref": "#/$defs/Uuid" }, "label": { "type": "string" } } },
+    "AlertRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "alert" }, "id": { "$ref": "#/$defs/Uuid" }, "student_id": { "$ref": "#/$defs/Uuid" } } },
+    "NotificationRef": { "type": "object", "required": ["id", "type"], "properties": { "type": { "const": "notification" }, "id": { "$ref": "#/$defs/Uuid" } } },
+    "EntityRef": {
+      "oneOf": [
+        { "$ref": "#/$defs/UserRef" }, { "$ref": "#/$defs/StudentRef" }, { "$ref": "#/$defs/StaffRef" },
+        { "$ref": "#/$defs/FacultyRef" }, { "$ref": "#/$defs/DepartmentRef" }, { "$ref": "#/$defs/ProgramRef" },
+        { "$ref": "#/$defs/AcademicYearRef" }, { "$ref": "#/$defs/SemesterRef" }, { "$ref": "#/$defs/CourseRef" },
+        { "$ref": "#/$defs/SectionRef" }, { "$ref": "#/$defs/AssessmentRef" }, { "$ref": "#/$defs/RiskAssessmentRef" },
+        { "$ref": "#/$defs/InterventionRef" }, { "$ref": "#/$defs/AlertRef" }, { "$ref": "#/$defs/NotificationRef" }
+      ]
+    }
+  },
+  "$ref": "#/$defs/EntityRef"
+}

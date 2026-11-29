@@ -1,0 +1,24 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000009004",
+  "event_type": "ai.intervention.created",
+  "event_version": 1,
+  "occurred_at": "2026-11-01T12:20:00Z",
+  "producer": "team-2-ai",
+  "subject": {
+    "type": "intervention",
+    "id": "00000000-0000-4000-8000-000000009201"
+  },
+  "correlation_id": "00000000-0000-4000-8000-000000009003",
+  "data": {
+    "intervention_id": "00000000-0000-4000-8000-000000009201",
+    "student_id": "00000000-0000-4000-8000-000000000102",
+    "student_label": "DEV declining attendance",
+    "assigned_to_user_id": "00000000-0000-4000-8000-000000000017",
+    "created_by_user_id": "00000000-0000-4000-8000-000000000017",
+    "status": "pending",
+    "priority": "high",
+    "title": "Attendance follow-up meeting",
+    "due_date": "2026-11-08",
+    "outcome": null
+  }
+}

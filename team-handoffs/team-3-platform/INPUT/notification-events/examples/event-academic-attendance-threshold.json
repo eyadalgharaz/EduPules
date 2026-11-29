@@ -1,0 +1,20 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000009002",
+  "event_type": "academic.attendance.threshold_crossed",
+  "event_version": 1,
+  "occurred_at": "2026-11-01T12:05:00Z",
+  "producer": "team-1-academic",
+  "subject": {
+    "type": "student",
+    "id": "00000000-0000-4000-8000-000000000102"
+  },
+  "correlation_id": null,
+  "data": {
+    "student_id": "00000000-0000-4000-8000-000000000102",
+    "section_id": "00000000-0000-4000-8000-000000000604",
+    "course_code": "DEV201",
+    "absence_pct": 25.0,
+    "status": "warning",
+    "student_label": "DEV declining attendance"
+  }
+}

@@ -123,3 +123,62 @@
 ### Unchanged
 
 The Advisor naming (the Teaching Assistant functionality presented as Advisor), the six-member team, and all diagrams, screenshots and verified implementation facts.
+
+---
+
+## 3. Update: Data Flow Diagram and UML Class Diagram
+
+Both decks now have **21 slides**, with the System Analysis & Modeling section on slides 11–13:
+
+1. General Use Case Diagram
+2. Data Flow Diagram (DFD)
+3. UML Class Diagram
+
+Timing was rebalanced, and total speaking time is now **780 s (13 min)**. Both new diagrams are drawn as native, editable PowerPoint shapes. In the Arabic deck they are translated and mirrored right-to-left.
+
+### General Data Flow Diagram (Level 1, Gane & Sarson notation)
+
+- **External entities:** Admin, Professor, Advisor, Student. All four reach the system through process 1.0 (JWT + role), which matches the code: every API request carries the JWT and is checked for role.
+- **Data stores, mapped to real tables:**
+
+  | Store | Tables |
+  |---|---|
+  | D1 Student Records | `users`, `students` |
+  | D2 Academic Records | `enrollments`, `attendances`, `grade_records` |
+  | D3 Course & Curriculum Data | `courses`, `departments`, `course_sections` |
+  | D4 Assessment & Quiz Results | `quizzes`, `quiz_submissions` |
+  | D5 Improvement Plans | `intervention_plans` / `intervention_actions` today, extended by the proposed plan |
+  | D6 Risk Assessment Results | `risk_assessments` |
+
+- **Status of each process:**
+  - **Implemented:** 1.0, 2.0, 3.0, 4.0.
+  - **Partial:**
+    - 7.0 What-If: the GPA simulator runs in the browser, and `/ai/simulate` exists.
+    - 9.0 Monitoring: alerts and notifications exist; plan-versus-target tracking is proposed.
+  - **Proposed (dashed):**
+    - 5.0 Course Recommendation
+    - 6.0 Improvement Planning
+    - 8.0 Advisor Review & Approval
+
+  Every flow that touches a proposed process is drawn dashed.
+
+### UML Class Diagram
+
+- **Implemented classes:**
+  - **From `backend/app/models/models.py`:** User, Notification, Student, Professor, Course, Enrollment, Attendance, Quiz, QuizSubmission, RiskAssessment, InterventionPlan, InterventionAction.
+  - **Advisor:** taken from the Advisor profile table, with `user_id`, `professor_id` and `department_id`.
+  - **Service class from `backend/app/ai/risk_model_v2.py`:** RiskPredictionModelV2.
+- **What the diagram leaves out, and why:**
+  - **No inheritance.** In the code, profiles link to User one-to-one, so the diagram shows associations instead.
+  - **No separate Admin class.** An Admin is a User whose role is `admin`.
+  - **No invented methods.** SQLAlchemy models have no methods, so methods appear only on the risk engine.
+- **Multiplicities** follow the foreign keys. `InterventionPlan ◆— InterventionAction` is drawn as a composition because of `ON DELETE CASCADE`.
+- **Proposed design, in a separate dashed panel:** AcademicImprovementPlan (states: draft, submitted, approved, changes_requested; operations: `submit()`, `approve()`, `requestChanges()`), CourseRecommendation and PlanSimulation.
+- **Not drawn: the Advisor ↔ InterventionPlan link.** In the database, `intervention_plans.advisor_id` still points to the legacy advisor table, not to the Advisor profile table. Re-pointing that foreign key is listed as a code task in the technical report.
+
+### Diagram source files (`Diagrams/`)
+
+- `dfd_en.png`, `dfd_ar.png`
+- `class_diagram_en.png`, `class_diagram_ar.png`
+- `class_diagram.puml` (PlantUML source)
+- The editable versions are the slides inside both decks.

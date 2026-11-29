@@ -1,0 +1,455 @@
+openapi: 3.1.0
+info:
+  title: EduPules AI & Academic Intelligence API (Team 2)
+  version: 1.0.0
+  description: |
+    Risk assessment, predictions, explanations, alerts, recommendations,
+    what-if simulation, forecasts, interventions and model management.
+    Team 2 never stores academic source-of-truth data; it consumes Team 1's
+    academic feature input (academic-feature-input-schema.json) and, for
+    GPA in simulations, Team 1's academic calculation contract.
+    `x-status: implemented` = exists today (legacy path in `x-legacy-path`);
+    `planned` = contract only.
+  x-owner: team-2-ai
+servers:
+  - url: /api/v1
+security:
+  - bearerAuth: []
+paths:
+  /ai/risk/students:
+    get:
+      tags: [risk]
+      operationId: listStudentRisk
+      x-status: planned
+      x-legacy-path: GET /analytics/students (risk fields) · GET /ai/assess/
+      x-permission: ai.risk.read
+      description: Latest assessment per student the caller may see (scope=mine → advisees/sections; scope=institution for deans).
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [mine, department, institution], default: mine } }
+        - { name: risk_level, in: query, schema: { $ref: '#/components/schemas/RiskLevel' } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses:
+        '200': { description: Page of predictions, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/RiskPrediction' } }, total: { type: integer } } } } } }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /ai/risk/students/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [risk]
+      operationId: getStudentRisk
+      x-status: implemented
+      x-legacy-path: GET /ai/assess/student/{id}/latest (legacy shape)
+      x-permission: ai.risk.read | ai.risk.read_self
+      responses:
+        '200': { description: Latest prediction, content: { application/json: { schema: { $ref: '#/components/schemas/RiskPrediction' } } } }
+        '404': { description: Student not assessed yet }
+  /ai/risk/by-course:
+    get:
+      tags: [risk]
+      operationId: riskByCourse
+      x-status: planned
+      x-permission: ai.risk.read
+      parameters: [ { name: scope, in: query, schema: { type: string, enum: [mine, department, institution] } } ]
+      responses:
+        '200': { description: Distribution per course, content: { application/json: { schema: { type: array, items: { type: object, required: [id, code, name, distribution], properties: { id: { type: string }, code: { type: string }, name: { type: string }, distribution: { type: array, items: { type: object, required: [level, pct], properties: { level: { $ref: '#/components/schemas/RiskLevel' }, pct: { type: number } } } } } } } } } }
+  /ai/predict:
+    post:
+      tags: [risk]
+      operationId: predictRisk
+      x-status: implemented
+      x-legacy-note: legacy body {features:{gpa, attendance_rate, …}}; v1 body {student_ids[]} — features are built server-side from Team 1 data
+      x-permission: ai.predictions.run
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [student_ids], properties: { student_ids: { type: array, maxItems: 500, items: { type: string } }, persist: { type: boolean, default: true } } } } } }
+      responses:
+        '200': { description: Predictions, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/RiskPrediction' } }, failed: { type: array, items: { type: object, properties: { student_id: { type: string }, error: { type: string } } } } } } } } }
+        '503': { description: Academic provider (Team 1) unavailable }
+  /ai/predictions:
+    get:
+      tags: [risk]
+      operationId: listPredictionHistory
+      x-status: planned
+      x-permission: ai.risk.read
+      parameters:
+        - { name: student_id, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: History, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/RiskPrediction' } } } } } } }
+  /ai/insights/{student_id}:
+    parameters: [ { name: student_id, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [insights]
+      operationId: getStudentInsight
+      x-status: planned
+      x-permission: ai.risk.read
+      responses:
+        '200': { description: Explanation + recommendations, content: { application/json: { schema: { $ref: '#/components/schemas/StudentInsight' } } } }
+  /ai/insights/institution:
+    get:
+      tags: [insights]
+      operationId: getInstitutionInsights
+      x-status: planned
+      x-permission: ai.analytics.read
+      responses:
+        '200': { description: AI recommendations for deans, content: { application/json: { schema: { type: array, items: { type: object, required: [icon, title, desc, confidence, type], properties: { icon: { type: string }, title: { type: string }, desc: { type: string }, confidence: { type: number }, type: { type: string, enum: [critical, warning, success] } } } } } } }
+  /ai/insights/me/skills:
+    get:
+      tags: [insights]
+      operationId: getMySkillProfile
+      x-status: planned
+      x-permission: ai.risk.read_self
+      responses:
+        '200': { description: Skill radar, content: { application/json: { schema: { type: array, items: { type: object, required: [skill, score], properties: { skill: { type: string }, score: { type: number } } } } } } }
+  /ai/insights/me/cohort-dimensions:
+    get:
+      tags: [insights]
+      operationId: getMyCohortDimensions
+      x-status: planned
+      x-permission: ai.analytics.read
+      responses:
+        '200': { description: Dimensions for the caller's students, content: { application/json: { schema: { type: array, items: { type: object, required: [dimension, score], properties: { dimension: { type: string }, score: { type: [number, 'null'] } } } } } } }
+  /ai/analytics:
+    get:
+      tags: [analytics]
+      operationId: getAIAnalytics
+      x-status: implemented
+      x-legacy-path: GET /analytics/risk-distribution, /analytics/risk-trends, /analytics/top-at-risk
+      x-permission: ai.analytics.read
+      responses:
+        '200': { description: 'Risk distribution, trends, top at risk', content: { application/json: { schema: { type: object } } } }
+  /ai/forecast/gpa:
+    get:
+      tags: [analytics]
+      operationId: forecastGpa
+      x-status: planned
+      x-permission: ai.analytics.read
+      parameters: [ { name: by, in: query, schema: { type: string, enum: [department, program, institution] } } ]
+      responses:
+        '200': { description: Historical + forecast series with intervals, content: { application/json: { schema: { type: array, items: { type: object, required: [semester], properties: { semester: { type: string } }, additionalProperties: { type: [number, string, 'null'] } } } } } }
+  /ai/forecast/at-risk:
+    get:
+      tags: [analytics]
+      operationId: forecastAtRisk
+      x-status: planned
+      x-permission: ai.analytics.read
+      parameters: [ { name: by, in: query, schema: { type: string, enum: [department] } } ]
+      responses:
+        '200': { description: Current vs predicted at-risk counts, content: { application/json: { schema: { type: array, items: { type: object, required: [dept, current, predicted, change], properties: { dept: { type: string }, current: { type: integer }, predicted: { type: integer }, change: { type: integer } } } } } } }
+  /ai/alerts:
+    get:
+      tags: [alerts]
+      operationId: listAlerts
+      x-status: implemented
+      x-legacy-path: GET /analytics/system-alerts
+      x-permission: ai.risk.read
+      responses:
+        '200': { description: Alerts, content: { application/json: { schema: { type: object, properties: { alerts: { type: array, items: { $ref: '#/components/schemas/Alert' } }, total: { type: integer }, unread: { type: integer } } } } } }
+  /ai/alerts/{id}/acknowledge:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [alerts]
+      operationId: acknowledgeAlert
+      x-status: implemented
+      x-legacy-path: POST /analytics/alerts/{id}/read
+      responses:
+        '204': { description: Acknowledged }
+  /ai/simulate/{student_id}:
+    parameters: [ { name: student_id, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [simulation]
+      operationId: simulate
+      x-status: planned
+      x-legacy-path: POST /ai/simulate (takes raw features; no Team 1 GPA)
+      x-permission: ai.simulation.run (self) | ai.risk.read (advisee)
+      description: |
+        1. Load AcademicFeatureSource (Team 1).
+        2. Ask Team 1 AcademicCalculationService for semester GPA / projected CGPA / credits for the hypothetical course scores.
+        3. Re-score risk with the hypothetical features.
+        The response field gpa_calculation_source MUST be "team-1-academic-calculation-contract".
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/SimulationScenario' } } } }
+      responses:
+        '200': { description: Simulation result, content: { application/json: { schema: { $ref: '#/components/schemas/SimulationResult' } } } }
+        '503': { description: Team 1 calculation service unavailable }
+  /ai/caseload/students:
+    get:
+      tags: [interventions]
+      operationId: listCaseload
+      x-status: planned
+      x-permission: ai.interventions.read
+      responses:
+        '200': { description: Advisee cards, content: { application/json: { schema: { type: array, items: { type: object, required: [id, name, risk], properties: { id: { type: string }, name: { type: string }, major: { type: string }, year: { type: integer }, gpa: { type: [number, 'null'] }, attendance: { type: [number, 'null'] }, risk: { type: string }, interventions: { type: integer } } } } } } }
+  /ai/caseload/progress/students:
+    get:
+      tags: [interventions]
+      operationId: caseloadProgressStudents
+      x-status: planned
+      responses:
+        '200': { description: Per-student progress, content: { application/json: { schema: { type: array, items: { type: object, properties: { name: { type: string }, gpa: { type: [number, 'null'] }, risk: { type: string } } } } } } }
+  /ai/caseload/progress/trend:
+    get:
+      tags: [interventions]
+      operationId: caseloadProgressTrend
+      x-status: planned
+      responses:
+        '200': { description: Outcome trend, content: { application/json: { schema: { type: array, items: { type: object, required: [month, improved, stable, declined], properties: { month: { type: string }, improved: { type: integer }, stable: { type: integer }, declined: { type: integer } } } } } } }
+  /ai/analytics/caseload-trend:
+    get:
+      tags: [interventions]
+      operationId: caseloadWeeklyTrend
+      x-status: planned
+      responses:
+        '200': { description: Weekly improved/stable/declined, content: { application/json: { schema: { type: array, items: { type: object } } } } }
+  /ai/engagement/{student_id}:
+    parameters: [ { name: student_id, in: path, required: true, schema: { type: string } } ]
+    get:
+      tags: [insights]
+      operationId: getEngagement
+      x-status: planned
+      responses:
+        '200': { description: 'Points, streak, badges', content: { application/json: { schema: { type: object } } } }
+  /ai/assistant/messages:
+    post:
+      tags: [insights]
+      operationId: assistantMessage
+      x-status: planned
+      description: Grounded Q&A over data the caller may see. Must not invent facts; cites the records used.
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [message], properties: { message: { type: string, maxLength: 2000 } } } } } }
+      responses:
+        '200': { description: Reply, content: { application/json: { schema: { type: object, required: [reply], properties: { reply: { type: string }, sources: { type: array, items: { type: object } } } } } } }
+  /ai/models:
+    get:
+      tags: [models]
+      operationId: listModels
+      x-status: implemented
+      x-legacy-path: GET /ai/model-info (active model only)
+      x-permission: ai.models.manage
+      responses:
+        '200': { description: Model versions, content: { application/json: { schema: { type: object, properties: { items: { type: array, items: { $ref: '#/components/schemas/ModelVersion' } } } } } } }
+  /ai/models/{version}/promote:
+    parameters: [ { name: version, in: path, required: true, schema: { type: string } } ]
+    post:
+      tags: [models]
+      operationId: promoteModel
+      x-status: planned
+      x-permission: ai.models.manage
+      description: Requires an attached evaluation report meeting the acceptance thresholds in model-evaluation-report-template.md.
+      responses:
+        '200': { description: Promoted, content: { application/json: { schema: { $ref: '#/components/schemas/ModelVersion' } } } }
+        '409': { description: Evaluation missing or below thresholds }
+  /interventions:
+    get:
+      tags: [interventions]
+      operationId: listInterventions
+      x-status: implemented
+      x-legacy-path: GET /analytics/interventions
+      x-permission: ai.interventions.read
+      parameters:
+        - { name: scope, in: query, schema: { type: string, enum: [mine, institution] } }
+        - { name: mine, in: query, schema: { type: boolean }, description: student's own plans }
+        - { name: view, in: query, schema: { type: string, enum: [advisor, dean] } }
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200': { description: Plans, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Intervention' } } } } }
+    post:
+      tags: [interventions]
+      operationId: createIntervention
+      x-status: implemented
+      x-legacy-path: POST /ai/interventions/
+      x-permission: ai.interventions.manage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InterventionCreate' } } } }
+      responses:
+        '201': { description: Created (emits ai.intervention.created), content: { application/json: { schema: { $ref: '#/components/schemas/Intervention' } } } }
+  /interventions/types:
+    get:
+      tags: [interventions]
+      operationId: listInterventionTypes
+      x-status: planned
+      responses:
+        '200': { description: Configurable catalogue, content: { application/json: { schema: { type: array, items: { type: object, required: [id, label], properties: { id: { type: string }, label: { type: string } } } } } } }
+  /interventions/{id}:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [interventions]
+      operationId: getIntervention
+      x-status: planned
+      responses:
+        '200': { description: Plan with actions, content: { application/json: { schema: { $ref: '#/components/schemas/Intervention' } } } }
+    put:
+      tags: [interventions]
+      operationId: replaceIntervention
+      x-status: planned
+      x-permission: ai.interventions.manage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InterventionCreate' } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Intervention' } } } }
+    patch:
+      tags: [interventions]
+      operationId: updateInterventionStatus
+      x-status: implemented
+      x-legacy-path: PATCH /ai/interventions/{id}/status?status=
+      x-permission: ai.interventions.manage
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { status: { type: string, enum: [pending, active, completed, cancelled] } } } } } }
+      responses:
+        '200': { description: Updated, content: { application/json: { schema: { $ref: '#/components/schemas/Intervention' } } } }
+    delete:
+      tags: [interventions]
+      operationId: deleteIntervention
+      x-status: planned
+      x-permission: ai.interventions.manage
+      responses:
+        '204': { description: Deleted (soft) }
+  /interventions/{id}/actions:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    post:
+      tags: [interventions]
+      operationId: addInterventionAction
+      x-status: planned
+      x-permission: ai.interventions.manage
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [type], properties: { type: { type: string, examples: [notify_advisor, schedule_meeting, tutoring_referral, note] }, description: { type: string }, due_date: { type: string, format: date } } } } } }
+      responses:
+        '201': { description: Action recorded, content: { application/json: { schema: { type: object } } } }
+  /interventions/{id}/outcomes:
+    parameters: [ { $ref: '#/components/parameters/Id' } ]
+    get:
+      tags: [interventions]
+      operationId: getInterventionOutcomes
+      x-status: planned
+      responses:
+        '200': { description: Pre/post metrics, content: { application/json: { schema: { $ref: '#/components/schemas/InterventionOutcome' } } } }
+    post:
+      tags: [interventions]
+      operationId: recordInterventionOutcome
+      x-status: planned
+      x-permission: ai.interventions.manage
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/InterventionOutcome' } } } }
+      responses:
+        '201': { description: Recorded }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+  responses:
+    Forbidden: { description: Missing permission or scope }
+  schemas:
+    RiskLevel: { type: string, enum: [Normal, Low, High, Critical] }
+    RiskPrediction:
+      description: See risk-prediction-output-schema.json
+      type: object
+      required: [student_id, assessed_at, model_version, risk_level, risk_score, factors, data_as_of]
+      properties:
+        id: { type: string }
+        student_id: { type: string }
+        assessed_at: { type: string, format: date-time }
+        data_as_of: { type: string, format: date-time }
+        model_version: { type: string }
+        risk_level: { $ref: '#/components/schemas/RiskLevel' }
+        risk_score: { type: number }
+        factors: { type: array, items: { type: object } }
+        outcomes: { type: object }
+        recommendations: { type: array, items: { type: object } }
+    StudentInsight:
+      type: object
+      required: [student_id, factors, recommendations, model_version]
+      properties:
+        student_id: { type: string }
+        risk: { oneOf: [ { $ref: '#/components/schemas/RiskPrediction' }, { type: 'null' } ] }
+        factors: { type: array, items: { type: object } }
+        recommendations: { type: array, items: { type: string } }
+        model_version: { type: string }
+    Alert:
+      type: object
+      required: [id, severity, title, message, timestamp, read]
+      properties:
+        id: { type: string }
+        type: { type: string }
+        category: { type: string }
+        severity: { type: string, enum: [critical, warning, info] }
+        title: { type: string }
+        message: { type: string }
+        timestamp: { type: string, format: date-time }
+        read: { type: boolean }
+        entity_id: { type: [string, 'null'] }
+        entity_name: { type: [string, 'null'] }
+    SimulationScenario:
+      type: object
+      required: [course_grades]
+      properties:
+        course_grades: { type: array, items: { type: object, required: [course_code, expected_score], properties: { course_code: { type: string }, expected_score: { type: number, minimum: 0, maximum: 100 } } } }
+        future_credits_per_semester: { type: number }
+        target_cgpa: { type: number }
+        attendance_rate: { type: number }
+    SimulationResult:
+      type: object
+      required: [student_id, courses, semester_gpa, current_cgpa, projected_cgpa, credits, graduation, timeline, projected_risk, scholarship, recommendations, gpa_calculation_source, model_version]
+      properties:
+        student_id: { type: string }
+        courses: { type: array, items: { type: object, properties: { course_code: { type: string }, expected_score: { type: number }, letter: { type: [string, 'null'] }, grade_points: { type: [number, 'null'] }, credits: { type: number } } } }
+        semester_gpa: { type: [number, 'null'] }
+        current_cgpa: { type: [number, 'null'] }
+        projected_cgpa: { type: [number, 'null'] }
+        credits: { type: object, properties: { completed_after_semester: { type: number }, required_for_degree: { type: [number, 'null'] }, remaining: { type: [number, 'null'] } } }
+        graduation: { type: object, properties: { semesters_remaining: { type: [integer, 'null'] }, expected_term: { type: [string, 'null'] }, on_track: { type: [boolean, 'null'] } } }
+        target: { type: [object, 'null'], properties: { target_cgpa: { type: number }, required_average_gpa: { type: [number, 'null'] }, achievable: { type: [boolean, 'null'] } } }
+        timeline: { type: array, items: { type: object, properties: { label: { type: string }, cgpa: { type: [number, 'null'] } } } }
+        projected_risk: { type: object, properties: { risk_level: { $ref: '#/components/schemas/RiskLevel' }, probability: { type: number }, dropout_probability: { type: [number, 'null'] } } }
+        scholarship: { type: object, properties: { eligible: { type: [boolean, 'null'] }, rule: { type: [string, 'null'] } } }
+        recommendations: { type: array, items: { type: string } }
+        gpa_calculation_source: { type: string, const: team-1-academic-calculation-contract }
+        model_version: { type: string }
+    Intervention:
+      type: object
+      required: [id, student_id, title, status, priority]
+      properties:
+        id: { type: string }
+        student_id: { type: string }
+        student_name: { type: [string, 'null'] }
+        title: { type: string }
+        description: { type: [string, 'null'] }
+        type: { type: [string, 'null'] }
+        status: { type: string, enum: [pending, active, completed, cancelled] }
+        priority: { type: string, enum: [low, medium, high] }
+        advisor_id: { type: [string, 'null'] }
+        advisor_name: { type: [string, 'null'] }
+        created_at: { type: [string, 'null'], format: date-time }
+        deadline: { type: [string, 'null'] }
+        actions: { type: array, items: { type: object, properties: { id: { type: string }, description: { type: string }, completed: { type: boolean } } } }
+        progress: { type: [number, 'null'] }
+    InterventionCreate:
+      type: object
+      required: [student_id, title]
+      properties:
+        student_id: { type: string }
+        title: { type: string }
+        description: { type: string }
+        type: { type: string }
+        priority: { type: string, enum: [low, medium, high] }
+        deadline: { type: string, format: date }
+        advisor_id: { type: string }
+        source_alert_id: { type: string }
+    InterventionOutcome:
+      type: object
+      properties:
+        outcome: { type: string, enum: [improved, no_change, worsened, withdrawn] }
+        risk_before: { type: [number, 'null'] }
+        risk_after: { type: [number, 'null'] }
+        cgpa_before: { type: [number, 'null'] }
+        cgpa_after: { type: [number, 'null'] }
+        attendance_before: { type: [number, 'null'] }
+        attendance_after: { type: [number, 'null'] }
+        measured_at: { type: string, format: date-time }
+        notes: { type: string }
+    ModelVersion:
+      type: object
+      required: [version, status, created_at]
+      properties:
+        version: { type: string }
+        algorithm: { type: string }
+        status: { type: string, enum: [candidate, active, retired] }
+        feature_set_version: { type: string }
+        training_window: { type: object }
+        metrics: { type: object }
+        evaluation_report_url: { type: [string, 'null'] }
+        created_at: { type: string, format: date-time }
+        promoted_at: { type: [string, 'null'], format: date-time }

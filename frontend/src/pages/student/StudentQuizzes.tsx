@@ -1,10 +1,12 @@
+// DATA: Team 1 · Academic — see team-handoffs/team-1-academic/OUTPUT/academic-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/student/StudentQuizzes.tsx
 // Enhanced quizzes: history, upcoming, practice mode, proctored quiz simulation
 
 import { useState, useEffect, useRef } from 'react';
 import {
   Clock, CheckCircle2, XCircle, AlertTriangle, Eye, Trophy,
-  Calendar, ChevronRight, RefreshCcw, Maximize2, Shield
+  Calendar,  RefreshCcw, Maximize2, Shield
 } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -12,62 +14,22 @@ import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { cn } from '../../lib/utils';
 
-type QuizView = 'list' | 'taking' | 'review';
+import { AcademicViews } from '../../modules/academic/views';
+import type * as VM_academic from '../../modules/academic/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
-const quizHistory = [
-  { id: 'q1', course: 'CS301', title: 'Quiz 1 – Big O Notation', score: 18, max: 20, date: 'Sep 10', time: '14 min', status: 'passed' },
-  { id: 'q2', course: 'CS310', title: 'Quiz 1 – Process Management', score: 14, max: 20, date: 'Sep 12', time: '18 min', status: 'passed' },
-  { id: 'q3', course: 'MATH301', title: 'Quiz 1 – Descriptive Stats', score: 11, max: 20, date: 'Sep 15', time: '22 min', status: 'failed' },
-  { id: 'q4', course: 'CS301', title: 'Quiz 2 – Sorting Algorithms', score: 16, max: 20, date: 'Sep 24', time: '17 min', status: 'passed' },
-  { id: 'q5', course: 'CS320', title: 'Quiz 1 – Logic Gates', score: 12, max: 20, date: 'Sep 28', time: '19 min', status: 'passed' },
-];
 
-const upcomingQuizzes = [
-  { course: 'CS301', title: 'Quiz 3 – Dynamic Programming', date: 'Oct 8', time: '09:30', duration: 20, room: 'Online' },
-  { course: 'CS310', title: 'Quiz 2 – Memory Management', date: 'Oct 10', time: '11:00', duration: 25, room: 'Lab 3' },
-  { course: 'MATH301', title: 'Midterm Quiz', date: 'Oct 15', time: '09:00', duration: 45, room: 'Hall C-302' },
-];
+// `quizHistory` — now loaded from Team 1 · Academic — GET /api/v1/me/assessments?status=completed
 
-const practiceQuestions = [
-  {
-    id: 1,
-    text: 'What is the time complexity of binary search?',
-    options: ['O(n)', 'O(log n)', 'O(n²)', 'O(1)'],
-    correct: 1,
-    explanation: 'Binary search divides the search space in half each iteration, giving O(log n) complexity.'
-  },
-  {
-    id: 2,
-    text: 'Which data structure uses LIFO (Last In First Out)?',
-    options: ['Queue', 'Linked List', 'Stack', 'Tree'],
-    correct: 2,
-    explanation: 'A Stack follows the LIFO principle — the last element added is the first one removed.'
-  },
-  {
-    id: 3,
-    text: 'What is the worst-case time complexity of Quick Sort?',
-    options: ['O(n log n)', 'O(n)', 'O(n²)', 'O(log n)'],
-    correct: 2,
-    explanation: 'Quick sort has O(n²) worst-case when the pivot is always the smallest or largest element.'
-  },
-  {
-    id: 4,
-    text: 'Which sorting algorithm is stable?',
-    options: ['Quick Sort', 'Heap Sort', 'Merge Sort', 'Selection Sort'],
-    correct: 2,
-    explanation: 'Merge Sort is a stable sorting algorithm — equal elements maintain their relative order.'
-  },
-  {
-    id: 5,
-    text: 'The space complexity of Merge Sort is:',
-    options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
-    correct: 2,
-    explanation: 'Merge Sort requires O(n) extra space to store the divided subarrays during merging.'
-  },
-];
 
-export function StudentQuizzes() {
-  const [view, setView] = useState<QuizView>('list');
+// `upcomingQuizzes` — now loaded from Team 1 · Academic — GET /api/v1/me/assessments?status=upcoming
+
+
+// `practiceQuestions` — now loaded from Team 1 · Academic — GET /api/v1/me/practice-questions
+
+
+function StudentQuizzesView({ quizHistory, upcomingQuizzes, practiceQuestions }: { quizHistory: VM_academic.QuizHistoryItem[]; upcomingQuizzes: VM_academic.UpcomingQuizItem[]; practiceQuestions: VM_academic.PracticeQuestionView[] }) {
   const [practiceMode, setPracticeMode] = useState(false);
   const [currentQ, setCurrentQ] = useState(0);
   const [answers, setAnswers] = useState<Record<number, number>>({});
@@ -334,5 +296,19 @@ export function StudentQuizzes() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+export function StudentQuizzes() {
+  const quizHistory = useResource(() => AcademicViews.myCompletedAssessments(), []);
+  const upcomingQuizzes = useResource(() => AcademicViews.myUpcomingAssessments(), []);
+  const practiceQuestions = useResource(() => AcademicViews.myPracticeQuestions(), []);
+  const page = combineResources({ quizHistory, upcomingQuizzes, practiceQuestions });
+  return (
+    <PageResource resource={page} title="Quizzes" subtitle="Upcoming quizzes, history and practice"
+      emptyTitle="No quizzes yet" renderEmpty>
+      {d => <StudentQuizzesView {...(d as { quizHistory: VM_academic.QuizHistoryItem[]; upcomingQuizzes: VM_academic.UpcomingQuizItem[]; practiceQuestions: VM_academic.PracticeQuestionView[] })} />}
+    </PageResource>
   );
 }

@@ -1,0 +1,29 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000009003",
+  "event_type": "ai.risk.alert_raised",
+  "event_version": 1,
+  "occurred_at": "2026-11-01T12:10:00Z",
+  "producer": "team-2-ai",
+  "subject": {
+    "type": "student",
+    "id": "00000000-0000-4000-8000-000000000102"
+  },
+  "correlation_id": "00000000-0000-4000-8000-000000009002",
+  "data": {
+    "alert_id": "00000000-0000-4000-8000-000000009101",
+    "student_id": "00000000-0000-4000-8000-000000000102",
+    "student_label": "DEV declining attendance",
+    "department_id": "00000000-0000-4000-8000-000000000201",
+    "advisor_user_ids": [
+      "00000000-0000-4000-8000-000000000017"
+    ],
+    "severity": "critical",
+    "alert_type": "attendance_threshold",
+    "risk_level": "High",
+    "title": "Attendance dropped below the warning threshold",
+    "summary": "Attendance in the last 4 weeks fell from 95% to 40% with 4 consecutive absences.",
+    "recommended_action": "Contact the student this week and review barriers to attendance.",
+    "assessment_id": null,
+    "link": "/admin/cmd/alerts"
+  }
+}

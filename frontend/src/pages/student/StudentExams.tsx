@@ -1,3 +1,5 @@
+// DATA: Team 1 · Academic — see team-handoffs/team-1-academic/OUTPUT/academic-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/student/StudentExams.tsx
 // Exam schedule with countdown timers, seat numbers, hall info
 
@@ -7,57 +9,13 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { cn } from '../../lib/utils';
 
-const exams = [
-  {
-    course: 'CS301', name: 'Algorithms', type: 'Midterm',
-    date: '2024-10-20', time: '09:00', duration: 120,
-    hall: 'Hall A – Exam Center', seat: 'A-47',
-    floor: 'Ground Floor', building: 'Main Building',
-    status: 'upcoming',
-  },
-  {
-    course: 'CS310', name: 'Operating Systems', type: 'Midterm',
-    date: '2024-10-22', time: '11:00', duration: 90,
-    hall: 'Hall B – Exam Center', seat: 'B-23',
-    floor: '1st Floor', building: 'Main Building',
-    status: 'upcoming',
-  },
-  {
-    course: 'MATH301', name: 'Probability & Statistics', type: 'Midterm',
-    date: '2024-10-24', time: '09:00', duration: 120,
-    hall: 'Hall C – Science Block', seat: 'C-15',
-    floor: '2nd Floor', building: 'Science Block',
-    status: 'upcoming',
-  },
-  {
-    course: 'HUM201', name: 'Ethics in Technology', type: 'Midterm',
-    date: '2024-10-25', time: '14:00', duration: 60,
-    hall: 'Hall D – Humanities', seat: 'D-32',
-    floor: 'Ground Floor', building: 'Humanities Block',
-    status: 'upcoming',
-  },
-  {
-    course: 'CS320', name: 'Computer Architecture', type: 'Midterm',
-    date: '2024-10-28', time: '11:00', duration: 120,
-    hall: 'Hall A – Exam Center', seat: 'A-61',
-    floor: 'Ground Floor', building: 'Main Building',
-    status: 'upcoming',
-  },
-  {
-    course: 'CS301', name: 'Algorithms', type: 'Final',
-    date: '2024-12-15', time: '09:00', duration: 180,
-    hall: 'Hall A – Exam Center', seat: 'TBA',
-    floor: 'Ground Floor', building: 'Main Building',
-    status: 'scheduled',
-  },
-  {
-    course: 'CS310', name: 'Operating Systems', type: 'Final',
-    date: '2024-12-17', time: '11:00', duration: 180,
-    hall: 'Hall B – Exam Center', seat: 'TBA',
-    floor: '1st Floor', building: 'Main Building',
-    status: 'scheduled',
-  },
-];
+import { AcademicViews } from '../../modules/academic/views';
+import type * as VM_academic from '../../modules/academic/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+
+// `exams` — now loaded from Team 1 · Academic — GET /api/v1/me/exams
+
 
 function Countdown({ targetDate, targetTime }: { targetDate: string; targetTime: string }) {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0, seconds: 0 });
@@ -97,7 +55,7 @@ function Countdown({ targetDate, targetTime }: { targetDate: string; targetTime:
   );
 }
 
-export function StudentExams() {
+function StudentExamsView({ exams }: { exams: VM_academic.StudentExamView[] }) {
   const [filter, setFilter] = useState<'all' | 'midterm' | 'final'>('all');
 
   const filtered = exams.filter(e => filter === 'all' || e.type.toLowerCase() === filter);
@@ -227,5 +185,17 @@ export function StudentExams() {
         </div>
       </Card>
     </div>
+  );
+}
+
+
+export function StudentExams() {
+  const exams = useResource(() => AcademicViews.myExams(), []);
+  const page = combineResources({ exams });
+  return (
+    <PageResource resource={page} title="Exams" subtitle="Exam schedule, seating and results"
+      emptyTitle="No exams scheduled" renderEmpty>
+      {d => <StudentExamsView {...(d as { exams: VM_academic.StudentExamView[] })} />}
+    </PageResource>
   );
 }

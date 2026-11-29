@@ -1,0 +1,51 @@
+{
+  "generated_by": "team-handoffs/tools/sync_contracts.py",
+  "do_not_edit": true,
+  "files": {
+    "academic-entities.json": {
+      "source": "team-1-academic/OUTPUT/academic-entities.json",
+      "sha256": "87917b8625691292e8d23f820945699e0f33e1f96ceeafc8b514227126596c3a",
+      "version": "1.0.0"
+    },
+    "academic-api-contract.yaml": {
+      "source": "team-1-academic/OUTPUT/academic-api-contract.yaml",
+      "sha256": "19d085c53882b39b07426b7593345b31ff883af9eed25e71f24d0c9d62bd170b",
+      "version": "1.0.0"
+    },
+    "academic-calculation-contract.json": {
+      "source": "team-1-academic/OUTPUT/academic-calculation-contract.json",
+      "sha256": "14a243ddaefd881f376af842737738bce23579f87808c1fbc5846c5eb99f7a02",
+      "version": "1.0.0"
+    },
+    "academic-regulations-template.json": {
+      "source": "team-1-academic/OUTPUT/academic-regulations-template.json",
+      "sha256": "1320450375789de44324d1fbc5a72210165437b8ad577a5ab0e3b60dd8416098",
+      "version": "1.0.0"
+    },
+    "authentication-contract.json": {
+      "source": "shared/authentication-contract.json",
+      "sha256": "8f7c7b22ceb5c3b5a00e49a7af23b34f6753a210ea3443fd2934647712d98ea3",
+      "version": "1.0.0"
+    },
+    "user-identity-contract.json": {
+      "source": "team-3-platform/OUTPUT/user-identity-contract.json",
+      "sha256": "63bcdb386186a532fa74c1a96419fb616d1789b276fccb8ccb6c95f4be0659a1",
+      "version": "1.0.0"
+    },
+    "roles-permissions-contract.json": {
+      "source": "team-3-platform/OUTPUT/roles-permissions-contract.json",
+      "sha256": "1123beeb8e42dae0c002d0ee1d1b94c3be73e8b9630db4c88cd9fe35e4d16f40",
+      "version": "1.0.0"
+    },
+    "notification-event-contract.json": {
+      "source": "team-3-platform/OUTPUT/notification-event-contract.json",
+      "sha256": "fae1f9f8f433f68f960a78440cb5425c48070ad1f806ec3732f4b6c5608d1a04",
+      "version": "1.0.0"
+    },
+    "shared-entities.json": {
+      "source": "shared/shared-entities.json",
+      "sha256": "566216200d4beb7a1005b0f130fda7fa1a6a3be61d5049db7af0d6be6f56b5b5",
+      "version": "1.0.0"
+    }
+  }
+}

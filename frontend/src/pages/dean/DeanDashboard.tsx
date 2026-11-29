@@ -11,10 +11,9 @@
 import { useEffect, useState, useCallback } from 'react';
 import {
   Users, BookOpen, GraduationCap, TrendingDown,
-  AlertTriangle, BarChart2, RefreshCw, Loader2,
+  AlertTriangle,  RefreshCw, Loader2,
   ArrowUpRight, ArrowDownRight, ShieldAlert, Bell,
-  CheckCircle, Users2, ClipboardCheck, ShieldCheck,
-} from 'lucide-react';
+  CheckCircle, Users2,  ShieldCheck } from 'lucide-react';
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Tooltip,
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Legend,

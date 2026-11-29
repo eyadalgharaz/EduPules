@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://edupules.local/contracts/academic-calculation-contract.json",
+  "title": "Academic calculation contract",
+  "description": "The ONLY place GPA/CGPA, letters, credits, standing and attendance status are computed. Team 2 (simulation, features) and the frontend must call this contract instead of re-implementing it.",
+  "x-contract": {
+    "name": "academic-calculation-contract",
+    "version": "1.0.0",
+    "owner": "team-1-academic",
+    "consumers": ["team-2-ai", "frontend"],
+    "python": {
+      "module": "edupules_academic.calculation (team-1-academic/OUTPUT/academic-module) — vendored read-only into team-2-ai/INPUT/academic-provider",
+      "functions": {
+        "letter_for(regulation, score=None, special_grade=None, is_repeat=False) -> LetterResult": "grading band lookup with rounding + repeat cap",
+        "calculate_gpa(regulation, attempts, apply_repeat_policy=True) -> GpaResult": "term GPA (apply_repeat_policy=False) or CGPA",
+        "project_gpa(regulation, history, hypothetical, target_cgpa=None) -> dict": "what-if projection (shape: #/$defs/Projection)",
+        "academic_standing(regulation, cgpa, consecutive_terms_below=1) -> str|None": "",
+        "attendance_status(regulation, sessions_total, absences, lates=0, excused=0) -> dict": ""
+      }
+    },
+    "http": {
+      "projection": "POST /api/v1/academic/calculations/gpa-projection {student_id, hypothetical:[{course_code, expected_score}], target_cgpa?} → Projection",
+      "student_gpa": "GET /api/v1/students/{id}/gpa → {gpa, cgpa, scale, regulation_id, calculated_at}"
+    },
+    "rules": [
+      "Inputs are facts (scores, special grades, credits, attempts); the regulation decides everything else.",
+      "Missing scores never default to 0: pass special_grade or omit the attempt.",
+      "Results carry calculation_contract_version and regulation_id so consumers can show provenance.",
+      "Changing a formula = new contract version + re-run of the test vectors below."
+    ]
+  },
+  "$defs": {
+    "Projection": {
+      "type": "object",
+      "required": ["calculation_contract_version", "regulation_id", "courses", "semester_gpa", "current_cgpa", "projected_cgpa", "credits", "standing_after", "target"],
+      "properties": {
+        "calculation_contract_version": { "type": "string" },
+        "regulation_id": { "type": "string" },
+        "courses": { "type": "array", "items": { "type": "object", "required": ["course_code", "expected_score", "letter", "grade_points", "credits"], "properties": { "course_code": { "type": "string" }, "expected_score": { "type": ["number", "null"] }, "letter": { "type": "string" }, "grade_points": { "type": ["number", "null"] }, "credits": { "type": "number" } } } },
+        "semester_gpa": { "type": ["number", "null"] },
+        "current_cgpa": { "type": ["number", "null"] },
+        "projected_cgpa": { "type": ["number", "null"] },
+        "credits": { "type": "object", "required": ["completed_after_semester", "required_for_degree", "remaining"], "properties": { "completed_after_semester": { "type": "number" }, "required_for_degree": { "type": ["number", "null"] }, "remaining": { "type": ["number", "null"] } } },
+        "standing_after": { "type": ["string", "null"] },
+        "target": { "type": ["object", "null"], "properties": { "target_cgpa": { "type": "number" }, "required_average_gpa": { "type": ["number", "null"] }, "achievable": { "type": ["boolean", "null"] } } }
+      }
+    }
+  },
+  "x-test-vectors": {
+    "regulation": "academic-regulations-template.json#/examples/0",
+    "cases": [
+      {
+        "name": "cgpa_latest_attempt_with_special_grades",
+        "fn": "calculate_gpa",
+        "attempts": [
+          { "course_code": "CS101", "credits": 3, "semester_code": "2025-FALL", "score": 91 },
+          { "course_code": "MA101", "credits": 3, "semester_code": "2025-FALL", "score": 72 },
+          { "course_code": "PH101", "credits": 4, "semester_code": "2025-FALL", "score": 55 },
+          { "course_code": "EN101", "credits": 2, "semester_code": "2026-SPRING", "special_grade": "P" },
+          { "course_code": "PH101", "credits": 4, "semester_code": "2026-SPRING", "score": 81, "attempt_number": 2 },
+          { "course_code": "CS102", "credits": 3, "semester_code": "2026-SPRING", "special_grade": "W" }
+        ],
+        "expected": { "gpa": 2.91, "quality_points": 29.1, "gpa_credits": 10.0, "attempted_credits": 19, "earned_credits": 12.0 }
+      },
+      {
+        "name": "projection_with_target",
+        "fn": "project_gpa",
+        "history": "cases[0].attempts",
+        "hypothetical": [
+          { "course_code": "CS201", "credits": 3, "semester_code": "2026-FALL", "score": 85 },
+          { "course_code": "MA201", "credits": 3, "semester_code": "2026-FALL", "score": 64 }
+        ],
+        "target_cgpa": 3.0,
+        "expected": { "semester_gpa": 2.3, "current_cgpa": 2.91, "projected_cgpa": 2.68, "credits": { "completed_after_semester": 18.0, "required_for_degree": 132, "remaining": 114.0 }, "standing_after": "good", "target": { "target_cgpa": 3.0, "required_average_gpa": 3.04, "achievable": true }, "courses_letters": ["B+", "D+"] }
+      },
+      { "name": "rounding_half_up_to_failing", "fn": "letter_for", "score": 59.4, "expected": { "letter": "F", "points": 0.0, "passing": false } },
+      { "name": "top_band", "fn": "letter_for", "score": 96.5, "expected": { "letter": "A+", "points": 4.0 } },
+      { "name": "repeat_cap", "fn": "letter_for", "score": 95, "is_repeat": true, "expected": { "letter": "B+", "points": 3.3 } },
+      { "name": "attendance_warning", "fn": "attendance_status", "sessions_total": 40, "absences": 5, "lates": 2, "expected": { "absence_pct": 15.0, "status": "warning" } },
+      { "name": "standing_probation", "fn": "academic_standing", "cgpa": 1.9, "expected": "probation" },
+      { "name": "standing_warning", "fn": "academic_standing", "cgpa": 2.2, "expected": "warning" }
+    ]
+  }
+}

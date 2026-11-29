@@ -1,4 +1,7 @@
-import { useState } from 'react';
+// DATA: Team 3 user settings (GET/PUT /api/v1/settings/me).
+import { useEffect, useState } from 'react';
+import { PlatformAPI } from '../../modules/platform/api';
+import { failureText } from '../../lib/contractAction';
 import { User, Bell, Lock, Monitor, Save, Check } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { useAuth } from '../../context/AuthContext';
@@ -21,8 +24,11 @@ export function ProfessorSettings() {
   // Profile form state
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
-  const [bio, setBio] = useState('Professor of Computer Science with 10+ years of experience in algorithms and data structures.');
-  const [office, setOffice] = useState('Engineering Building, Room 312');
+  // Loaded from Team 3 user settings (GET /settings/me) — no invented bio/office defaults.
+  const [bio, setBio] = useState('');
+  const [office, setOffice] = useState('');
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Notification toggles
   const [notifs, setNotifs] = useState({
@@ -33,9 +39,27 @@ export function ProfessorSettings() {
     weeklyDigest: true,
   });
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
+  useEffect(() => {
+    PlatformAPI.settings.get('me').then(doc => {
+      const p = (doc.profile ?? {}) as Record<string, string>;
+      if (p.bio) setBio(p.bio);
+      if (p.office) setOffice(p.office);
+      setNotifs(prev => ({ ...prev, ...((doc.notifications ?? {}) as Partial<typeof prev>) }));
+    }).catch(e => setSaveError(failureText(e).replace('Not saved', 'Settings not loaded')));
+  }, []);
+
+  // Real save (Team 3 · PUT /api/v1/settings/me). "Saved!" only after the server confirms.
+  const handleSave = async () => {
+    setSaving(true); setSaveError(null);
+    try {
+      await PlatformAPI.settings.save('me', { profile: { name, email, bio, office }, notifications: notifs });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (e) {
+      setSaveError(failureText(e));
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -229,9 +253,11 @@ export function ProfessorSettings() {
           )}
 
           {/* Save button */}
-          <div className="flex justify-end mt-4">
+          <div className="flex justify-end items-center gap-3 mt-4">
+            {saveError && <span role="alert" className="text-xs text-red-600">{saveError}</span>}
             <button
               onClick={handleSave}
+              disabled={saving}
               className={cn(
                 "flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium transition-all",
                 saved

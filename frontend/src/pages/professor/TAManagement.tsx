@@ -1,11 +1,17 @@
+// DATA: Team 1 (TA ↔ section assignments) — GET/POST/DELETE /api/v1/me/teaching-assistants, tasks sub-resource.
+// TA *permissions* are enforced by Team 3 RBAC; this page only requests changes.
 // src/pages/professor/TAManagement.tsx
 // NEW: Teaching Assistant management with role permissions and task assignment
 import { useState } from 'react';
 import {
-  UserPlus, Users, Shield, ShieldX, ClipboardList, CheckCircle,
-  XCircle, Edit2, Trash2, Plus, BookOpen, GraduationCap, Mail,
-} from 'lucide-react';
+  UserPlus,  Shield, ShieldX, ClipboardList, CheckCircle,
+  XCircle, Edit2, Trash2, Plus,  GraduationCap, Mail } from 'lucide-react';
 import { cn } from '../../lib/utils';
+
+import { apiFetch } from '../../lib/api';
+import { persist, toastClass, toastText, failureText } from '../../lib/contractAction';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 interface TA {
   id: string;
@@ -18,29 +24,8 @@ interface TA {
   status: 'active' | 'inactive';
 }
 
-const mockTAs: TA[] = [
-  {
-    id: 'ta1', name: 'Dr. Khaled Mansour', email: 'k.mansour@uni.edu',
-    course: 'CS301 – Advanced Algorithms', sections: ['Section A', 'Section B'],
-    permissions: { gradeAssignments: true, uploadMaterials: true, answerDiscussions: true, modifyFinalGrades: false, deleteContent: false, accessSettings: false },
-    tasksAssigned: ['Grade Assignment #1', 'Upload Week 5 Materials', 'Monitor Section A Forum'],
-    status: 'active',
-  },
-  {
-    id: 'ta2', name: 'Eng. Mariam Fouad', email: 'm.fouad@uni.edu',
-    course: 'CS301 – Advanced Algorithms', sections: ['Section C'],
-    permissions: { gradeAssignments: true, uploadMaterials: false, answerDiscussions: true, modifyFinalGrades: false, deleteContent: false, accessSettings: false },
-    tasksAssigned: ['Grade Quiz #2 Section C', 'Answer student questions'],
-    status: 'active',
-  },
-  {
-    id: 'ta3', name: 'Eng. Ali Hamza', email: 'a.hamza@uni.edu',
-    course: 'MATH201 – Linear Algebra', sections: ['Section A'],
-    permissions: { gradeAssignments: true, uploadMaterials: true, answerDiscussions: true, modifyFinalGrades: false, deleteContent: false, accessSettings: false },
-    tasksAssigned: ['Prepare Linear Algebra tutorial materials'],
-    status: 'inactive',
-  },
-];
+// `taRoster` — now loaded from Team 1 · Academic — GET /api/v1/me/teaching-assistants (TA ↔ section assignment)
+
 
 const permissionLabels: Record<keyof TA['permissions'], { label: string; allowed: boolean }> = {
   gradeAssignments: { label: 'Grade Assignments', allowed: true },
@@ -58,7 +43,6 @@ function AddTAModal({ onClose, onAdd }: { onClose: () => void; onAdd: (ta: Omit<
     permissions: { gradeAssignments: true, uploadMaterials: true, answerDiscussions: true, modifyFinalGrades: false, deleteContent: false, accessSettings: false },
   });
   const [sectionInput, setSectionInput] = useState('');
-  const [taskInput, setTaskInput] = useState('');
 
   const handleAdd = () => {
     if (!form.name || !form.email) return;
@@ -141,37 +125,42 @@ function AddTAModal({ onClose, onAdd }: { onClose: () => void; onAdd: (ta: Omit<
   );
 }
 
-export function TAManagement() {
-  const [tas, setTas] = useState<TA[]>(mockTAs);
+function TAManagementView({ taRoster }: { taRoster: TA[] }) {
+  const [tas, setTas] = useState<TA[]>(taRoster);
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState<TA | null>(null);
   const [newTask, setNewTask] = useState('');
   const [toast, setToast] = useState<string | null>(null);
 
-  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 2500); };
+  const showMsg = (msg: string) => { setToast(msg); setTimeout(() => setToast(null), 4000); };
 
   const handleAddTA = (ta: Omit<TA, 'id'>) => {
-    setTas(prev => [...prev, { ...ta, id: `ta-${Date.now()}` }]);
-    showMsg(`${ta.name} added as TA`);
+    void apiFetch<TA>('/me/teaching-assistants', { method: 'POST', body: JSON.stringify(ta) })
+      .then(created => { setTas(prev => [...prev, created]); showMsg(`${ta.name} added as TA`); })
+      .catch(e => showMsg('✗ ' + failureText(e)));
   };
 
   const handleAddTask = (taId: string) => {
     if (!newTask) return;
+    void persist(showMsg, 'Task assigned', 'POST', `/me/teaching-assistants/${taId}/tasks`, { title: newTask }).then(ok => { if (!ok) return;
     setTas(prev => prev.map(t => t.id === taId ? { ...t, tasksAssigned: [...t.tasksAssigned, newTask] } : t));
     if (selected?.id === taId) setSelected(prev => prev ? { ...prev, tasksAssigned: [...prev.tasksAssigned, newTask] } : null);
     setNewTask('');
-    showMsg('Task assigned');
+    });
   };
 
   const handleRemoveTask = (taId: string, task: string) => {
-    setTas(prev => prev.map(t => t.id === taId ? { ...t, tasksAssigned: t.tasksAssigned.filter(x => x !== task) } : t));
-    if (selected?.id === taId) setSelected(prev => prev ? { ...prev, tasksAssigned: prev.tasksAssigned.filter(x => x !== task) } : null);
+    void persist(showMsg, 'Task removed', 'DELETE', `/me/teaching-assistants/${taId}/tasks/${encodeURIComponent(task)}`).then(ok => {
+      if (!ok) return;
+      setTas(prev => prev.map(t => t.id === taId ? { ...t, tasksAssigned: t.tasksAssigned.filter(x => x !== task) } : t));
+      if (selected?.id === taId) setSelected(prev => prev ? { ...prev, tasksAssigned: prev.tasksAssigned.filter(x => x !== task) } : null);
+    });
   };
 
   return (
     <div className="space-y-5">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-emerald-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm">✓ {toast}</div>
+        <div className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm max-w-md`}>{toastText(toast)}</div>
       )}
       {showAdd && <AddTAModal onClose={() => setShowAdd(false)} onAdd={handleAddTA} />}
 
@@ -254,10 +243,10 @@ export function TAManagement() {
                   </div>
                 </div>
                 <div className="flex gap-1">
-                  <button onClick={() => showMsg(`Email sent to ${selected.name}`)} className="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-500 transition-colors">
+                  <button onClick={() => void persist(showMsg, `Message sent to ${selected.name}`, 'POST', '/messages/threads', { recipient_email: selected.email })} className="p-2 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-500 transition-colors">
                     <Mail className="w-4 h-4" />
                   </button>
-                  <button onClick={() => { setTas(prev => prev.filter(t => t.id !== selected.id)); setSelected(null); showMsg('TA removed'); }}
+                  <button onClick={() => { const id = selected.id; void persist(showMsg, 'TA removed', 'DELETE', `/me/teaching-assistants/${id}`).then(ok => { if (ok) { setTas(prev => prev.filter(t => t.id !== id)); setSelected(null); } }); }}
                     className="p-2 rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20 text-red-500 transition-colors">
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -342,5 +331,17 @@ export function TAManagement() {
         </div>
       </div>
     </div>
+  );
+}
+
+
+export function TAManagement() {
+  const taRoster = useResource(() => apiFetch<TA[]>('/me/teaching-assistants'), []);
+  const page = combineResources({ taRoster });
+  return (
+    <PageResource resource={page} title="TA Management" subtitle="Assign teaching assistants, sections and permissions"
+      emptyTitle="No teaching assistants assigned" renderEmpty>
+      {d => <TAManagementView {...(d as { taRoster: TA[] })} />}
+    </PageResource>
   );
 }

@@ -1,8 +1,11 @@
+// UNROUTED legacy page. DATA: Team 3 institution settings (GET/PUT /api/v1/settings/institution).
 // src/pages/admin/AdminSettings.tsx
 // صفحة جديدة - ضعها في src/pages/admin/AdminSettings.tsx
 
-import { useState } from 'react';
-import { Save, Bell, Shield, Database, Users, Palette } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { PlatformAPI } from '../modules/platform/api';
+import { failureText } from '../lib/contractAction';
+import { Save } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 
 export function AdminSettings() {
@@ -22,9 +25,24 @@ export function AdminSettings() {
 
   const [saved, setSaved] = useState(false);
 
-  const handleSave = () => {
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  useEffect(() => {
+    PlatformAPI.settings.get('institution').then(doc => {
+      setNotifications(prev => ({ ...prev, ...((doc.notifications ?? {}) as Partial<typeof prev>) }));
+      setThresholds(prev => ({ ...prev, ...((doc.risk_thresholds_ui ?? {}) as Partial<typeof prev>) }));
+    }).catch(e => setSaveError(failureText(e).replace('Not saved', 'Settings not loaded')));
+  }, []);
+
+  // Real save (Team 3 · PUT /api/v1/settings/institution); previously a fake "Saved!".
+  const handleSave = async () => {
+    setSaveError(null);
+    try {
+      await PlatformAPI.settings.save('institution', { notifications, risk_thresholds_ui: thresholds });
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2000);
+    } catch (e) {
+      setSaveError(failureText(e));
+    }
   };
 
   return (
@@ -36,6 +54,7 @@ export function AdminSettings() {
             Configure platform settings and preferences
           </p>
         </div>
+        {saveError && <span role="alert" className="text-xs text-red-600">{saveError}</span>}
         <button
           onClick={handleSave}
           className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
@@ -139,7 +158,7 @@ export function AdminSettings() {
               <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300 block mb-1">Full Name</label>
               <input
                 type="text"
-                defaultValue="Admin User"
+                placeholder="Full name"
                 className="w-full px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
               />
             </div>
@@ -147,7 +166,7 @@ export function AdminSettings() {
               <label className="text-sm font-medium text-neutral-700 dark:text-neutral-300 block mb-1">Email</label>
               <input
                 type="email"
-                defaultValue="admin@university.edu"
+                placeholder="admin@your-institution.edu"
                 className="w-full px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-900 text-sm focus:outline-none focus:ring-2 focus:ring-red-500/20 focus:border-red-500"
               />
             </div>

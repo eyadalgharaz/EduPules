@@ -1,0 +1,366 @@
+{
+  "x-contract": {
+    "name": "contract-registry",
+    "version": "1.0.0",
+    "owner": "integration-lead"
+  },
+  "handoffs": [
+    {
+      "id": "H1",
+      "contract": "authentication-contract",
+      "version": "1.0.0",
+      "owner": "team-3-platform",
+      "consumers": [
+        "team-1-academic",
+        "team-2-ai",
+        "frontend"
+      ],
+      "canonical": "shared/authentication-contract.json",
+      "input_format": "HTTP header Authorization: Bearer <JWT>",
+      "output_format": "Principal (JSON) via IdentityProvider.authenticate()",
+      "example_payload": "shared/python/edupules_auth/examples/principal-professor.json",
+      "validation_rules": [
+        "JWT signature, exp, iss=edupules, aud=edupules-api",
+        "Principal validates against $defs/Principal",
+        "is_active must be true",
+        "authorization by permission key only"
+      ],
+      "error_behavior": {
+        "missing/invalid token": "401 auth.unauthenticated",
+        "disabled user": "401 auth.inactive",
+        "missing permission": "403 auth.forbidden",
+        "platform down": "503 auth.provider_unavailable \u2014 no fallback to dev identities"
+      },
+      "dev_stand_in": "DevIdentityProvider (AUTH_PROVIDER=dev, tokens dev:<role>)",
+      "replacement_instructions": [
+        "Set AUTH_PROVIDER=platform, PLATFORM_API_BASE_URL, JWT_SECRET or JWKS_URL",
+        "Run edupules_auth tests + module tests against staging",
+        "No code change; dev provider refuses ENVIRONMENT=production"
+      ]
+    },
+    {
+      "id": "H2",
+      "contract": "user-identity-contract",
+      "version": "1.0.0",
+      "owner": "team-3-platform",
+      "consumers": [
+        "team-1-academic",
+        "team-2-ai",
+        "frontend"
+      ],
+      "canonical": "team-3-platform/OUTPUT/user-identity-contract.json",
+      "input_format": "user_id (UUID)",
+      "output_format": "UserIdentity JSON",
+      "example_payload": "shared/python/edupules_auth/examples/user-identity-student.json",
+      "validation_rules": [
+        "schema validation",
+        "consumers store user_id only, never copies of email/phone"
+      ],
+      "error_behavior": {
+        "unknown id": "get_user() returns None / 404",
+        "platform down": "503, render name as unavailable"
+      },
+      "dev_stand_in": "DevIdentityProvider.get_user()",
+      "replacement_instructions": [
+        "IdentityProvider.get_user() switches automatically with AUTH_PROVIDER=platform"
+      ]
+    },
+    {
+      "id": "H3",
+      "contract": "roles-permissions-contract",
+      "version": "1.0.0",
+      "owner": "team-3-platform",
+      "consumers": [
+        "team-1-academic",
+        "team-2-ai",
+        "frontend"
+      ],
+      "canonical": "team-3-platform/OUTPUT/roles-permissions-contract.json",
+      "input_format": "permission key",
+      "output_format": "boolean (has_permission) + scope_rule",
+      "example_payload": "team-3-platform/OUTPUT/roles-permissions-contract.json#/default_roles",
+      "validation_rules": [
+        "keys match ^(academic|ai|platform)\\.[a-z_]+\\.[a-z_]+$",
+        "each module owns its prefix; new keys via PR to Team 3",
+        "role bundles may only contain catalogued keys (rbac.validate_role_bundle)"
+      ],
+      "error_behavior": {
+        "unknown key in role": "422 platform.roles.unknown_permission",
+        "missing permission": "403 auth.forbidden"
+      },
+      "dev_stand_in": "default bundles expanded by DevIdentityProvider",
+      "replacement_instructions": [
+        "Roles/bundles live in platform.roles/role_permissions; Principal.permissions comes from /auth/me"
+      ]
+    },
+    {
+      "id": "H4",
+      "contract": "notification-event-contract",
+      "version": "1.0.0",
+      "owner": "team-3-platform",
+      "consumers": [
+        "team-1-academic",
+        "team-2-ai"
+      ],
+      "canonical": "team-3-platform/OUTPUT/notification-event-contract.json",
+      "input_format": "EventEnvelope JSON (EventPublisher.publish)",
+      "output_format": "rows in platform.event_outbox \u2192 notifications",
+      "example_payload": "team-3-platform/INPUT/notification-events/examples/event-ai-risk-alert-raised.json",
+      "validation_rules": [
+        "envelope schema",
+        "event_type registered",
+        "event_version supported",
+        "producer owns the event prefix",
+        "data validates against producer schema"
+      ],
+      "error_behavior": {
+        "invalid event": "rejected at publish (EventInvalid) \u2014 producer transaction fails",
+        "invalid in outbox": "dead-lettered, never shown",
+        "handler error": "retry with backoff, dead after 8 attempts"
+      },
+      "dev_stand_in": "InMemoryEventPublisher / ExampleEventSource",
+      "replacement_instructions": [
+        "Replace InMemoryEventPublisher with OutboxEventPublisher(session) \u2014 same publish() call",
+        "Team 3 sets EVENT_SOURCE=outbox"
+      ]
+    },
+    {
+      "id": "H5",
+      "contract": "institution-settings-schema",
+      "version": "1.0.0",
+      "owner": "team-3-platform",
+      "consumers": [
+        "frontend",
+        "team-1-academic",
+        "team-2-ai"
+      ],
+      "canonical": "team-3-platform/OUTPUT/institution-settings-schema.json",
+      "input_format": "PUT /settings body",
+      "output_format": "Settings JSON",
+      "example_payload": "team-3-platform/OUTPUT/institution-settings-schema.json#/examples",
+      "validation_rules": [
+        "schema validation on write",
+        "only platform.settings.manage may write"
+      ],
+      "error_behavior": {
+        "invalid": "422 platform.validation_failed"
+      },
+      "dev_stand_in": "schema defaults",
+      "replacement_instructions": [
+        "Frontend PlatformAPI.settings already calls /settings"
+      ]
+    },
+    {
+      "id": "H6",
+      "contract": "academic-feature-input",
+      "version": "1.0.0",
+      "owner": "team-1-academic (shape defined by team-2-ai)",
+      "consumers": [
+        "team-2-ai"
+      ],
+      "canonical": "team-2-ai/OUTPUT/academic-feature-input-schema.json",
+      "input_format": "student_id, as_of",
+      "output_format": "AcademicFeatureSource JSON",
+      "example_payload": "team-2-ai/INPUT/academic-provider/examples/feature-source-response.json",
+      "validation_rules": [
+        "JSON Schema validation on every response (validation.validate_feature_source)",
+        "unknown values null, never 0",
+        "as_of reflects newest published facts"
+      ],
+      "error_behavior": {
+        "student unknown": "404 \u2192 StudentNotFound \u2192 ai.student_not_found",
+        "Team 1 down/5xx": "AcademicProviderError \u2192 503 ai.academic_source_unavailable \u2014 NO fixture fallback",
+        "Team 1 501": "503 ai.academic_source_not_implemented",
+        "invalid payload": "503 ai.academic_source_invalid"
+      },
+      "dev_stand_in": "FixtureAcademicProvider (ACADEMIC_PROVIDER=fixture)",
+      "replacement_instructions": [
+        "Team 1 implements /academic/feature-sources* (x-status implemented)",
+        "Team 2 sets ACADEMIC_PROVIDER=team1-http (+ACADEMIC_API_BASE_URL) or team1-inprocess",
+        "Run academic-provider tests against staging"
+      ]
+    },
+    {
+      "id": "H7",
+      "contract": "academic-calculation-contract",
+      "version": "1.0.0",
+      "owner": "team-1-academic",
+      "consumers": [
+        "team-2-ai",
+        "frontend"
+      ],
+      "canonical": "team-1-academic/OUTPUT/academic-calculation-contract.json",
+      "input_format": "regulation + course attempts (+ hypothetical scores)",
+      "output_format": "Projection / GpaResult JSON",
+      "example_payload": "team-2-ai/INPUT/academic-provider/examples/gpa-projection.json",
+      "validation_rules": [
+        "x-test-vectors must pass (tests/test_calculation_contract.py)",
+        "calculation_contract_version 1.x accepted by consumers",
+        "Team 2 never edits the vendored copy (sync --check)"
+      ],
+      "error_behavior": {
+        "course not in current term": "422 ai.simulation.invalid_scenario",
+        "regulation invalid": "422 academic.regulation.invalid",
+        "contract major mismatch": "503 ai.academic_contract_mismatch"
+      },
+      "dev_stand_in": "vendored edupules_academic.calculation in FixtureAcademicProvider",
+      "replacement_instructions": [
+        "Team 1 implements POST /academic/calculations/gpa-projection; Team 2 provider switch covers it (same env var as H6)"
+      ]
+    },
+    {
+      "id": "H8",
+      "contract": "academic-regulations-template",
+      "version": "1.0.0",
+      "owner": "team-1-academic",
+      "consumers": [
+        "team-2-ai"
+      ],
+      "canonical": "team-1-academic/OUTPUT/academic-regulations-template.json",
+      "input_format": "regulation JSON document",
+      "output_format": "validated regulation",
+      "example_payload": "team-1-academic/OUTPUT/academic-regulations-template.json#/examples/0",
+      "validation_rules": [
+        "JSON Schema validation on create",
+        "grading bands cover 0\u2013100 without gaps"
+      ],
+      "error_behavior": {
+        "invalid": "422 academic.regulation.invalid"
+      },
+      "dev_stand_in": "example regulation",
+      "replacement_instructions": [
+        "Regulations stored in academic.regulations; consumers read via API"
+      ]
+    },
+    {
+      "id": "H9",
+      "contract": "academic-entities",
+      "version": "1.0.0",
+      "owner": "team-1-academic",
+      "consumers": [
+        "frontend",
+        "team-2-ai",
+        "team-3-platform"
+      ],
+      "canonical": "team-1-academic/OUTPUT/academic-entities.json",
+      "input_format": "\u2014",
+      "output_format": "resource JSON + academic.* event data",
+      "example_payload": "team-3-platform/INPUT/notification-events/examples/event-academic-grade-published.json",
+      "validation_rules": [
+        "resources validate against $defs",
+        "event data validates against x-events.*.data",
+        "events carry no scores"
+      ],
+      "error_behavior": {
+        "invalid event": "rejected at publish"
+      },
+      "dev_stand_in": "example events",
+      "replacement_instructions": [
+        "Team 1 publishes real events via OutboxEventPublisher"
+      ]
+    },
+    {
+      "id": "H10",
+      "contract": "academic-api-contract",
+      "version": "1.0.0",
+      "owner": "team-1-academic",
+      "consumers": [
+        "frontend",
+        "team-2-ai"
+      ],
+      "canonical": "team-1-academic/OUTPUT/academic-api-contract.yaml",
+      "input_format": "HTTP JSON",
+      "output_format": "HTTP JSON (error envelope on failure)",
+      "example_payload": "team-1-academic/OUTPUT/academic-api-contract.yaml",
+      "validation_rules": [
+        "OpenAPI 3.1 valid (validate_contracts.py)",
+        "x-status per operation",
+        "permission per operation"
+      ],
+      "error_behavior": {
+        "not implemented": "501 academic.not_implemented \u2192 frontend ResourceState 'not available yet'",
+        "forbidden": "403",
+        "not found": "404 academic.not_found"
+      },
+      "dev_stand_in": "frontend not-implemented states",
+      "replacement_instructions": [
+        "Implement operation, flip x-status to implemented, switch frontend path in modules/academic/api.ts if a legacy path was used"
+      ]
+    },
+    {
+      "id": "H11",
+      "contract": "ai-api-contract",
+      "version": "1.0.0",
+      "owner": "team-2-ai",
+      "consumers": [
+        "frontend"
+      ],
+      "canonical": "team-2-ai/OUTPUT/ai-api-contract.yaml",
+      "input_format": "HTTP JSON",
+      "output_format": "HTTP JSON",
+      "example_payload": "team-2-ai/OUTPUT/ai-api-contract.yaml",
+      "validation_rules": [
+        "OpenAPI 3.1 valid",
+        "simulation responses carry gpa_calculation_source=team-1-academic-calculation-contract"
+      ],
+      "error_behavior": {
+        "no active model": "503 ai.model_unavailable",
+        "not implemented": "501 ai.not_implemented"
+      },
+      "dev_stand_in": "frontend not-implemented states",
+      "replacement_instructions": [
+        "Implement operation, flip x-status; frontend modules/ai already targets v1 paths"
+      ]
+    },
+    {
+      "id": "H12",
+      "contract": "risk-prediction-output",
+      "version": "1.0.0",
+      "owner": "team-2-ai",
+      "consumers": [
+        "frontend",
+        "team-3-platform"
+      ],
+      "canonical": "team-2-ai/OUTPUT/risk-prediction-output-schema.json",
+      "input_format": "\u2014",
+      "output_format": "RiskPrediction JSON",
+      "example_payload": "team-2-ai/OUTPUT/risk-prediction-output-schema.json",
+      "validation_rules": [
+        "factors from documented explanation_method",
+        "data_quality.is_low_data shown in UI",
+        "risk_score calibrated 0\u20131"
+      ],
+      "error_behavior": {
+        "low data": "returned with is_low_data=true, never hidden"
+      },
+      "dev_stand_in": "none (no fabricated predictions)",
+      "replacement_instructions": [
+        "\u2014"
+      ]
+    },
+    {
+      "id": "H13",
+      "contract": "ai-event-contract",
+      "version": "1.0.0",
+      "owner": "team-2-ai",
+      "consumers": [
+        "team-3-platform"
+      ],
+      "canonical": "team-2-ai/OUTPUT/ai-event-contract.json",
+      "input_format": "\u2014",
+      "output_format": "ai.* event data",
+      "example_payload": "team-3-platform/INPUT/notification-events/examples/event-ai-risk-alert-raised.json",
+      "validation_rules": [
+        "data validates against $defs",
+        "producer must be team-2-ai"
+      ],
+      "error_behavior": {
+        "invalid": "rejected at publish / dead-lettered"
+      },
+      "dev_stand_in": "example events",
+      "replacement_instructions": [
+        "Team 2 publishes via OutboxEventPublisher"
+      ]
+    }
+  ]
+}

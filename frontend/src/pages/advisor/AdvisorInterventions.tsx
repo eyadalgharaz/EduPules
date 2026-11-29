@@ -4,6 +4,12 @@ import { Plus, Edit, Trash2, X, User, Tag, AlertTriangle, FileText, CheckCircle 
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
+import { apiFetch } from '../../lib/api';
+import { persist, failureText } from '../../lib/contractAction';
+import { AIViews } from '../../modules/ai/views';
+import { AIAPI2 } from '../../modules/ai/api';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -17,17 +23,12 @@ interface Intervention {
   note: string;
 }
 
-// ─── Initial data ─────────────────────────────────────────────────────────────
+// ─── Data: Team 2 — GET /interventions?scope=mine, GET /ai/caseload/students, GET /interventions/types ─
 
-const INITIAL: Intervention[] = [
-  { id: 'i1', student: 'Fatima Al-Zahra', type: 'Academic Counseling', status: 'active',    date: '2025-09-15', priority: 'high',   note: 'Weekly check-ins scheduled' },
-  { id: 'i2', student: 'Layla Ibrahim',   type: 'Emergency Support',   status: 'active',    date: '2025-09-20', priority: 'high',   note: 'Family counselor involved' },
-  { id: 'i3', student: 'Omar Mahmoud',    type: 'Study Plan',          status: 'completed', date: '2025-08-30', priority: 'medium', note: 'Improved 0.4 GPA points' },
-  { id: 'i4', student: 'Fatima Al-Zahra', type: 'Tutoring Referral',   status: 'pending',   date: '2025-10-01', priority: 'medium', note: 'Waiting for tutor assignment' },
-];
 
-const STUDENTS   = ['Ahmed Hassan', 'Fatima Al-Zahra', 'Omar Mahmoud', 'Layla Ibrahim', 'Kareem Fathy', 'Nadia Sami'];
-const TYPES      = ['Academic Counseling', 'Emergency Support', 'Study Plan', 'Tutoring Referral', 'Mental Health Support', 'Financial Aid Referral', 'Career Guidance'];
+
+
+
 const PRIORITIES = ['high', 'medium', 'low'] as const;
 const STATUSES   = ['active', 'pending', 'completed'] as const;
 type StatusFilter = 'all' | 'active' | 'pending' | 'completed';
@@ -45,7 +46,7 @@ const EMPTY_FORM = {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export function AdvisorInterventions() {
+function AdvisorInterventionsView({ INITIAL, STUDENTS, TYPES }: { INITIAL: Intervention[]; STUDENTS: string[]; TYPES: string[] }) {
   const [interventions, setInterventions] = useState<Intervention[]>(INITIAL);
   const [filter, setFilter]               = useState<StatusFilter>('all');
   const [modalOpen, setModalOpen]         = useState(false);
@@ -101,31 +102,29 @@ export function AdvisorInterventions() {
     setModalOpen(true);
   }
 
-  function handleSave() {
+  // Persist first (Team 2 · /api/v1/interventions); update the list only on success.
+  async function handleSave() {
     if (!validate()) return;
-
     if (editTarget) {
-      // Edit existing
-      setInterventions(prev =>
-        prev.map(i => i.id === editTarget.id ? { ...i, ...form } : i)
-      );
-      flash('Intervention updated successfully');
+      const ok = await persist(flash, 'Intervention updated successfully', 'PUT', `/interventions/${editTarget.id}`, form);
+      if (ok) setInterventions(prev => prev.map(i => i.id === editTarget.id ? { ...i, ...form } : i));
+      if (ok) setModalOpen(false);
     } else {
-      // Create new
-      const newItem: Intervention = {
-        id:       `i${Date.now()}`,
-        ...form,
-      };
-      setInterventions(prev => [newItem, ...prev]);
-      flash('New intervention created successfully');
+      try {
+        const created = await apiFetch<Intervention>('/interventions', { method: 'POST', body: JSON.stringify(form) });
+        setInterventions(prev => [created, ...prev]);
+        flash('New intervention created successfully');
+        setModalOpen(false);
+      } catch (e) {
+        flash('✗ ' + failureText(e));
+      }
     }
-    setModalOpen(false);
   }
 
-  function handleDelete(id: string) {
-    setInterventions(prev => prev.filter(i => i.id !== id));
+  async function handleDelete(id: string) {
+    const ok = await persist(flash, 'Intervention deleted', 'DELETE', `/interventions/${id}`);
+    if (ok) setInterventions(prev => prev.filter(i => i.id !== id));
     setDeleteConfirm(null);
-    flash('Intervention deleted');
   }
 
   function flash(msg: string) {
@@ -155,8 +154,10 @@ export function AdvisorInterventions() {
 
       {/* ── Toast ── */}
       {successMsg && (
-        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 text-sm font-medium animate-pulse">
-          <CheckCircle className="w-4 h-4 shrink-0" />
+        <div role="status" className={successMsg.startsWith('✗')
+          ? 'flex items-center gap-3 px-4 py-3 rounded-xl bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 text-red-800 dark:text-red-300 text-sm font-medium'
+          : 'flex items-center gap-3 px-4 py-3 rounded-xl bg-green-50 dark:bg-green-950/30 border border-green-200 dark:border-green-800 text-green-800 dark:text-green-300 text-sm font-medium animate-pulse'}>
+          {successMsg.startsWith('✗') ? <AlertTriangle className="w-4 h-4 shrink-0" /> : <CheckCircle className="w-4 h-4 shrink-0" />}
           {successMsg}
         </div>
       )}
@@ -450,5 +451,18 @@ export function AdvisorInterventions() {
         </div>
       )}
     </div>
+  );
+}
+
+
+export function AdvisorInterventions() {
+  const INITIAL = useResource(() => apiFetch<Intervention[]>('/interventions?scope=mine&view=advisor'), []);
+  const STUDENTS = useResource(() => AIViews.caseload().then(xs => xs.map(x => x.name)), []);
+  const TYPES = useResource(() => AIAPI2.interventions.types().then(xs => xs.map(x => x.label)), []);
+  const page = combineResources({ INITIAL, STUDENTS, TYPES });
+  return (
+    <PageResource resource={page} title="Interventions" subtitle="Plan and track student interventions" renderEmpty>
+      {d => <AdvisorInterventionsView {...(d as { INITIAL: Intervention[]; STUDENTS: string[]; TYPES: string[] })} />}
+    </PageResource>
   );
 }

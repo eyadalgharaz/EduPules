@@ -1,3 +1,5 @@
+// DATA: Team 2 · AI — see team-handoffs/team-2-ai/OUTPUT/ai-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
  // src/pages/advisor/AdvisorStudents.tsx
 // MODIFIED: Updated internal navigation from /advisor/interventions → /ta/interventions
 //           (Advisor role removed; this page now lives under the TA role at /ta/my-students)
@@ -8,14 +10,15 @@ import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
 
-const STUDENTS = [
-  { id: 'as1', name: 'Ahmed Hassan',    major: 'CS',     year: 3, gpa: 3.8, attendance: 92, risk: 'Normal',   interventions: 0 },
-  { id: 'as2', name: 'Fatima Al-Zahra', major: 'CS',     year: 2, gpa: 2.1, attendance: 61, risk: 'High',     interventions: 2 },
-  { id: 'as3', name: 'Omar Mahmoud',    major: 'Math',   year: 4, gpa: 3.5, attendance: 88, risk: 'Low',      interventions: 1 },
-  { id: 'as4', name: 'Layla Ibrahim',   major: 'Physics', year: 1, gpa: 1.7, attendance: 48, risk: 'Critical', interventions: 3 },
-];
+import { AIViews } from '../../modules/ai/views';
+import type * as VM_ai from '../../modules/ai/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
-export function AdvisorStudents() {
+// `STUDENTS` — now loaded from Team 2 · AI — GET /api/v1/ai/caseload/students
+
+
+function AdvisorStudentsView({ STUDENTS }: { STUDENTS: VM_ai.CaseloadStudent[] }) {
   const [search, setSearch] = useState('');
   const navigate = useNavigate();
 
@@ -73,7 +76,7 @@ export function AdvisorStudents() {
             </div>
 
             <div className="flex gap-2">
-              <Button size="sm" variant="secondary" className="flex-1 justify-center">
+              <Button size="sm" variant="secondary" className="flex-1 justify-center" disabled title="Student profile view (Team 1 · GET /api/v1/students/{id}/academic-record) is not connected yet">
                 View Profile
               </Button>
               <Button size="sm" className="flex-1 justify-center" onClick={() => navigate('/ta/interventions')}>
@@ -84,5 +87,17 @@ export function AdvisorStudents() {
         ))}
       </div>
     </div>
+  );
+}
+
+
+export function AdvisorStudents() {
+  const STUDENTS = useResource(() => AIViews.caseload(), []);
+  const page = combineResources({ STUDENTS });
+  return (
+    <PageResource resource={page} title="My Students" subtitle="All students assigned to your advisory portfolio"
+      emptyTitle="No advisees assigned" renderEmpty>
+      {d => <AdvisorStudentsView {...(d as { STUDENTS: VM_ai.CaseloadStudent[] })} />}
+    </PageResource>
   );
 }

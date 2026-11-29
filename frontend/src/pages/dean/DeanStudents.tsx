@@ -19,16 +19,8 @@ const RISK_BADGE: Record<string, string> = {
 
 const RISK_LEVELS  = ['Critical', 'High', 'Low', 'Normal'];
 const YEAR_LABELS  = ['Year 1', 'Year 2', 'Year 3', 'Year 4', 'Year 5', 'Year 6'];
-const DEPARTMENTS  = [
-  'Computer Science',
-  'Artificial Intelligence',
-  'Information Systems',
-  'Computer Networks',
-  'Software Engineering',
-  'Cybersecurity',
-  'Data Science',
-  'Human-Computer Interaction',
-];
+// Department filter options come from Team 1 (GET /analytics/departments); previously a hardcoded list.
+
 
 // ─── Multi-select dropdown ─────────────────────────────────────────────────
 interface MultiSelectProps {
@@ -134,6 +126,12 @@ function Chip({ label, onRemove }: { label: string; onRemove: () => void }) {
 
 // ─── Main page ─────────────────────────────────────────────────────────────
 export function DeanStudents() {
+  const [DEPARTMENTS, setDepartments] = useState<string[]>([]);
+  useEffect(() => {
+    AnalyticsExtAPI.departments()
+      .then((d: { departments?: Array<{ name: string }> }) => setDepartments((d.departments ?? []).map(x => x.name)))
+      .catch(() => setDepartments([]));
+  }, []);
   const [students, setStudents]       = useState<any[]>([]);
   const [total, setTotal]             = useState(0);
   const [page, setPage]               = useState(1);
@@ -165,7 +163,7 @@ export function DeanStudents() {
 
       // Client-side multi-select filtering (OR within each group, AND between groups)
       if (riskFilters.length > 1)
-        rows = rows.filter(s => riskFilters.includes(s.risk_level ?? 'Normal'));
+        rows = rows.filter(s => s.risk_level != null && riskFilters.includes(s.risk_level));
       if (deptFilters.length > 1)
         rows = rows.filter(s => deptFilters.includes(s.major ?? ''));
       if (selectedYears.length > 0)
@@ -343,12 +341,12 @@ export function DeanStudents() {
                             style={{ width: `${s.attendance_rate ?? 0}%` }}
                           />
                         </div>
-                        <span className="text-xs tabular-nums text-neutral-600 dark:text-neutral-400">{s.attendance_rate ?? 0}%</span>
+                        <span className="text-xs tabular-nums text-neutral-600 dark:text-neutral-400">{s.attendance_rate == null ? '—' : `${s.attendance_rate}%`}</span>
                       </div>
                     </td>
                     <td className="px-5 py-3">
-                      <span className={cn('px-2.5 py-1 rounded-full text-xs font-semibold', RISK_BADGE[s.risk_level] ?? RISK_BADGE.Normal)}>
-                        {s.risk_level ?? 'Normal'}
+                      <span className={cn('px-2.5 py-1 rounded-full text-xs font-semibold', (s.risk_level && RISK_BADGE[s.risk_level]) || 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800')}>
+                        {s.risk_level ?? 'Not assessed'}
                       </span>
                     </td>
                     <td className="px-5 py-3 text-neutral-600 dark:text-neutral-400">{s.enrolled_courses ?? '—'}</td>

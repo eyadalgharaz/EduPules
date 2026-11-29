@@ -1,3 +1,5 @@
+// DATA: Team 3 institution settings (GET/PUT /api/v1/settings/institution); departments: Team 1.
+// Previously every Save button only showed a toast and nothing was stored.
 // src/pages/dean/DeanSettings.tsx
 // UPGRADE: Replaced static deanDepartments mock with live data from
 //          GET /api/v1/analytics/departments.  Department list now reflects
@@ -8,6 +10,8 @@ import { useState, useEffect } from 'react';
 import { Save, Building2, Plus, Trash2, Shield, Bell, Info, Loader2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { AnalyticsExtAPI } from '../../lib/api';
+import { PlatformAPI } from '../../modules/platform/api';
+import { persist, failureText, toastClass, toastText } from '../../lib/contractAction';
 
 // ── Minimal department shape needed for Settings ──────────────────────────────
 interface SettingsDept {
@@ -45,9 +49,10 @@ function InputField({ label, value, onChange, type = 'text' }: { label: string; 
 
 export function DeanSettings() {
   const [toast, setToast]               = useState<string | null>(null);
-  const [collegeName, setCollegeName]   = useState('College of Sciences');
-  const [deanName, setDeanName]         = useState('Prof. Ahmed Al-Mansouri');
-  const [deanEmail, setDeanEmail]       = useState('dean@college.edu');
+  // Values load from Team 3 institution settings (GET /settings/institution); no invented defaults.
+  const [collegeName, setCollegeName]   = useState('');
+  const [deanName, setDeanName]         = useState('');
+  const [deanEmail, setDeanEmail]       = useState('');
 
   // ── Department list — seeded from real API ────────────────────────────────
   const [departments, setDepts]         = useState<SettingsDept[]>([]);
@@ -64,6 +69,23 @@ export function DeanSettings() {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
+
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+  useEffect(() => {
+    PlatformAPI.settings.get('institution').then(doc => {
+      const p = (doc.profile ?? {}) as Record<string, string>;
+      const r = (doc.risk_thresholds ?? {}) as Record<string, string | number>;
+      const n = (doc.notifications ?? {}) as Partial<typeof notifs>;
+      setCollegeName(p.college_name ?? ''); setDeanName(p.dean_name ?? ''); setDeanEmail(p.dean_email ?? '');
+      if (r.gpa != null) setGpaThreshold(String(r.gpa));
+      if (r.attendance != null) setAttendanceThreshold(String(r.attendance));
+      if (r.dropout != null) setDropoutThreshold(String(r.dropout));
+      setNotifs(prev => ({ ...prev, ...n }));
+    }).catch(e => setSettingsError(failureText(e).replace('Not saved', 'Settings not loaded')));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const saveSection = (label: string, patch: Record<string, unknown>) =>
+    persist(showToast, label, 'PUT', '/settings/institution', patch);
 
   // Load departments from the real API on mount
   useEffect(() => {
@@ -83,8 +105,8 @@ export function DeanSettings() {
   return (
     <div className="space-y-5">
       {toast && (
-        <div className="fixed top-20 right-4 z-50 bg-green-600 text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium">
-          ✓ {toast}
+        <div role="status" className={`fixed top-20 right-4 z-50 ${toastClass(toast)} text-white px-4 py-2.5 rounded-lg shadow-lg text-sm font-medium max-w-md`}>
+          {toastText(toast)}
         </div>
       )}
 
@@ -92,6 +114,7 @@ export function DeanSettings() {
         <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Settings</h1>
         <p className="text-sm text-neutral-500 dark:text-neutral-400">College configuration and preferences</p>
       </div>
+      {settingsError && <div role="alert" className="text-xs rounded-lg px-3 py-2 border border-sky-200 text-sky-700 bg-sky-50 dark:bg-sky-900/10 dark:border-sky-900/50 dark:text-sky-400">{settingsError}</div>}
 
       {/* College Profile */}
       <Section title="College Profile" icon={Building2}>
@@ -102,7 +125,7 @@ export function DeanSettings() {
           <InputField label="Current Semester" value="Spring 2025" onChange={() => {}} />
         </div>
         <button
-          onClick={() => showToast('College profile saved')}
+          onClick={() => void saveSection('College profile saved', { profile: { college_name: collegeName, dean_name: deanName, dean_email: deanEmail } })}
           className="mt-4 flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
         >
           <Save className="w-4 h-4" /> Save Profile
@@ -131,8 +154,9 @@ export function DeanSettings() {
                 </div>
                 <button
                   onClick={() => {
-                    setDepts(prev => prev.filter(x => x.id !== d.id));
-                    showToast(`${d.name} removed`);
+                    // Departments are Team 1 academic structure (DELETE /api/v1/departments/{id})
+                    void persist(showToast, `${d.name} removed`, 'DELETE', `/departments/${encodeURIComponent(d.id)}`)
+                      .then(ok => { if (ok) setDepts(prev => prev.filter(x => x.id !== d.id)); });
                   }}
                   className="p-1.5 text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
                 >
@@ -156,16 +180,11 @@ export function DeanSettings() {
             onClick={() => {
               if (!newDept.trim()) return;
               const name = newDept.trim();
-              setDepts(prev => [
-                ...prev,
-                {
-                  id:   `local-${Date.now()}`,
-                  name,
-                  head: 'TBD',
-                },
-              ]);
-              setNewDept('');
-              showToast('Department added (local)');
+              void persist(showToast, 'Department added', 'POST', '/departments', { name }).then(ok => {
+                if (!ok) return;
+                setDepts(prev => [...prev, { id: name, name, head: '—' }]);
+                setNewDept('');
+              });
             }}
             className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
           >
@@ -201,7 +220,7 @@ export function DeanSettings() {
           ))}
         </div>
         <button
-          onClick={() => showToast('Risk thresholds updated')}
+          onClick={() => void saveSection('Risk thresholds updated', { risk_thresholds: { gpa: Number(gpaThreshold), attendance: Number(attendanceThreshold), dropout: Number(dropoutThreshold) } })}
           className="mt-4 flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
         >
           <Save className="w-4 h-4" /> Save Thresholds
@@ -239,7 +258,7 @@ export function DeanSettings() {
           ))}
         </div>
         <button
-          onClick={() => showToast('Notification preferences saved')}
+          onClick={() => void saveSection('Notification preferences saved', { notifications: notifs })}
           className="mt-4 flex items-center gap-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
         >
           <Save className="w-4 h-4" /> Save Preferences

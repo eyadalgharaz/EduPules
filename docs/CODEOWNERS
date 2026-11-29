@@ -1,0 +1,75 @@
+# GitHub reads this file from docs/CODEOWNERS (or .github/ or the repo root).
+# Ownership per docs/TEAM_INTEGRATION_GUIDE.md §1 and team-handoffs/integration/integration-map.md.
+# Replace the @edupules/* team handles with your GitHub teams.
+
+*                                              @edupules/integration-lead
+
+# ── Shared / integration ───────────────────────────────────────────────
+/team-handoffs/shared/                         @edupules/integration-lead
+/team-handoffs/integration/                    @edupules/integration-lead
+/team-handoffs/tools/                          @edupules/integration-lead
+/frontend/src/lib/                             @edupules/integration-lead @edupules/team-1-academic @edupules/team-2-ai @edupules/team-3-platform
+/frontend/src/components/ui/                   @edupules/integration-lead
+/backend/alembic/                              @edupules/integration-lead
+/database/                                     @edupules/integration-lead
+
+# ── Team 1 · Academic ──────────────────────────────────────────────────
+/team-handoffs/team-1-academic/                @edupules/team-1-academic
+/frontend/src/modules/academic/                @edupules/team-1-academic
+/frontend/src/pages/ta/                        @edupules/team-1-academic
+/frontend/src/pages/professor/                 @edupules/team-1-academic
+/frontend/src/pages/student/                   @edupules/team-1-academic
+/frontend/src/pages/StudentDashboard.tsx       @edupules/team-1-academic
+/frontend/src/pages/ProfessorDashboard.tsx     @edupules/team-1-academic
+/frontend/src/pages/QuizBuilder.tsx            @edupules/team-1-academic
+/frontend/src/components/professor/           @edupules/team-1-academic
+/backend/app/api/students.py                   @edupules/team-1-academic
+/backend/app/api/courses.py                    @edupules/team-1-academic
+/backend/app/api/quizzes.py                    @edupules/team-1-academic
+/backend/app/api/analytics_extended.py         @edupules/team-1-academic @edupules/team-2-ai
+
+# ── Team 2 · AI ────────────────────────────────────────────────────────
+/team-handoffs/team-2-ai/                      @edupules/team-2-ai
+/frontend/src/modules/ai/                      @edupules/team-2-ai
+/frontend/src/pages/advisor/                   @edupules/team-2-ai
+/frontend/src/pages/AdvisorDashboard.tsx       @edupules/team-2-ai
+/frontend/src/pages/SimulationPage.tsx         @edupules/team-2-ai
+/frontend/src/pages/student/StudentSimulation.tsx    @edupules/team-2-ai
+/frontend/src/pages/student/StudentCareerRoadmap.tsx @edupules/team-2-ai
+/frontend/src/pages/professor/RiskHeatmap.tsx  @edupules/team-2-ai
+/frontend/src/pages/dean/DeanDashboard.tsx     @edupules/team-2-ai
+/frontend/src/pages/dean/DeanAnalytics.tsx     @edupules/team-2-ai
+/frontend/src/pages/dean/DeanAlerts.tsx        @edupules/team-2-ai
+/frontend/src/pages/dean/DeanInterventions.tsx @edupules/team-2-ai
+/frontend/src/components/AIAssistant.tsx       @edupules/team-2-ai
+/backend/app/ai/                               @edupules/team-2-ai
+/backend/app/api/risk.py                       @edupules/team-2-ai
+/backend/app/api/interventions.py              @edupules/team-2-ai
+/backend/app/api/career_roadmap.py             @edupules/team-2-ai
+/backend/app/api/v1/endpoints/ai.py            @edupules/team-2-ai
+
+# ── Team 3 · Platform ──────────────────────────────────────────────────
+/team-handoffs/team-3-platform/                @edupules/team-3-platform
+/team-handoffs/shared/python/edupules_auth/    @edupules/team-3-platform @edupules/integration-lead
+/frontend/src/modules/platform/                @edupules/team-3-platform
+/frontend/src/context/                         @edupules/team-3-platform
+/frontend/src/components/layout/               @edupules/team-3-platform
+/frontend/src/pages/AuthPage.tsx               @edupules/team-3-platform
+/frontend/src/pages/AdminDataPanel.tsx         @edupules/team-3-platform
+/frontend/src/pages/AdminSettings.tsx          @edupules/team-3-platform
+/frontend/src/pages/dean/DeanAdminStaff.tsx    @edupules/team-3-platform
+/frontend/src/pages/dean/DeanSettings.tsx      @edupules/team-3-platform
+/frontend/src/pages/professor/ProfessorSettings.tsx      @edupules/team-3-platform
+/frontend/src/pages/professor/ProfessorCommunication.tsx @edupules/team-3-platform
+/frontend/src/pages/student/StudentInbox.tsx   @edupules/team-3-platform
+/frontend/src/pages/student/StudentAnnouncements.tsx     @edupules/team-3-platform
+/frontend/src/pages/ta/TACommunication.tsx     @edupules/team-3-platform
+/backend/app/api/auth.py                       @edupules/team-3-platform
+/backend/app/api/notifications.py              @edupules/team-3-platform
+/backend/app/api/admin_panel.py                @edupules/team-3-platform
+/backend/app/core/                             @edupules/team-3-platform @edupules/integration-lead
+
+# ── Unassigned (decision required, see TEAM_INTEGRATION_GUIDE §13 D1) ──
+/frontend/src/modules/unassigned/              @edupules/integration-lead
+/frontend/src/pages/student/StudentFinancial.tsx       @edupules/integration-lead
+/frontend/src/pages/student/StudentPaymentMethods.tsx  @edupules/integration-lead

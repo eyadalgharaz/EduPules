@@ -1,13 +1,19 @@
+// DATA: Team 1 — quizzes GET /ai/quizzes (implemented), submissions GET /ai/quizzes/{id}/submissions (implemented),
+// courses from GET /analytics/professor-dashboard (implemented), students GET /me/students (contract).
 import { useState } from 'react';
 import { Plus, Clock, Users, CheckCircle, XCircle, Eye, Edit, ClipboardList } from 'lucide-react';
 import { Card } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
-import { mockQuizzes, mockQuizSubmissions, mockCourses, mockStudents } from '../../lib/mockData';
 import { cn } from '../../lib/utils';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import { formatDateTime } from '../../lib/utils';
+
+import { AcademicAPI } from '../../modules/academic/api';
+import type { Quiz, QuizSubmission, Course, Student } from '../../types';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
 const statusVariant = (status: string) => {
   if (status === 'published') return 'info';
@@ -15,13 +21,13 @@ const statusVariant = (status: string) => {
   return 'warning';
 };
 
-export function ProfessorQuizzes() {
+function ProfessorQuizzesView({ quizList, submissionList, courseList, studentList }: { quizList: Quiz[]; submissionList: QuizSubmission[]; courseList: Course[]; studentList: Student[] }) {
   const [activeTab, setActiveTab] = useState<'overview' | 'results'>('overview');
 
-  const quizzesWithCourse = mockQuizzes.map(q => ({
+  const quizzesWithCourse = quizList.map(q => ({
     ...q,
-    course: mockCourses.find(c => c.id === q.course_id),
-    submissions: mockQuizSubmissions.filter(s => s.quiz_id === q.id),
+    course: courseList.find(c => c.id === q.course_id),
+    submissions: submissionList.filter(s => s.quiz_id === q.id),
   }));
 
   const scoreData = quizzesWithCourse.map(q => ({
@@ -37,7 +43,7 @@ export function ProfessorQuizzes() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-2xl font-bold text-neutral-900 dark:text-white">Quizzes</h1>
-          <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">{mockQuizzes.length} quizzes across your courses</p>
+          <p className="text-neutral-500 dark:text-neutral-400 mt-0.5">{quizList.length} quizzes across your courses</p>
         </div>
         <button className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 text-white text-sm font-medium hover:bg-red-700 transition-colors">
           <Plus className="w-4 h-4" /> Create Quiz
@@ -156,9 +162,9 @@ export function ProfessorQuizzes() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-neutral-50 dark:divide-neutral-800">
-                {mockQuizSubmissions.map(sub => {
-                  const student = mockStudents.find(s => s.id === sub.student_id);
-                  const quiz = mockQuizzes.find(q => q.id === sub.quiz_id);
+                {submissionList.map(sub => {
+                  const student = studentList.find(s => s.id === sub.student_id);
+                  const quiz = quizList.find(q => q.id === sub.quiz_id);
                   const pct = Math.round((sub.score / sub.max_score) * 100);
                   return (
                     <tr key={sub.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors">
@@ -195,5 +201,20 @@ export function ProfessorQuizzes() {
         </Card>
       )}
     </div>
+  );
+}
+
+
+export function ProfessorQuizzes() {
+  const quizList = useResource(() => AcademicAPI.quizzes.list() as unknown as Promise<Quiz[]>, []);
+  const submissionList = useResource(() => AcademicAPI.quizzes.list().then(qs => Promise.all(qs.map(q => AcademicAPI.quizzes.submissions(Number(q.id))))).then(a => a.flat() as unknown as QuizSubmission[]), []);
+  const courseList = useResource(() => AcademicAPI.professor.dashboard().then(d => d.courses as unknown as Course[]), []);
+  const studentList = useResource(() => AcademicAPI.professor.students(), []);
+  const page = combineResources({ quizList, submissionList, courseList, studentList });
+  return (
+    <PageResource resource={page} title="Quizzes" subtitle="Quizzes across your courses"
+      emptyTitle="No quizzes yet" renderEmpty>
+      {d => <ProfessorQuizzesView {...(d as { quizList: Quiz[]; submissionList: QuizSubmission[]; courseList: Course[]; studentList: Student[] })} />}
+    </PageResource>
   );
 }

@@ -13,14 +13,17 @@ import { Loader2, GraduationCap, Moon, Sun, Info, AlertCircle } from 'lucide-rea
 
 type Role = 'admin' | 'professor' | 'student' | 'ta';
 
-// Demo accounts seeded in database/004_demo_users.sql
-// Each role has a distinct simple password as required.
-const CREDENTIALS = [
-  { role: 'admin'     as Role, email: 'admin@eduguard.edu',         label: 'Administrator',      password: '1'    },
-  { role: 'professor' as Role, email: 'j.anderson@eduguard.edu',    label: 'Professor',          password: '11'   },
-  { role: 'ta'        as Role, email: 'ta.marcus@eduguard.edu',     label: 'Teaching Assistant', password: '111'  },
-  { role: 'student'   as Role, email: 'alice@student.eduguard.edu', label: 'Student',            password: '1111' },
-];
+// SECURITY: demo e-mails AND passwords used to be compiled into the production
+// bundle. Passwords are never shipped now. A development-only helper can
+// pre-fill the e-mail of the local dev-seed accounts (database/dev-seeds/) when
+// VITE_ENABLE_DEV_LOGIN_HELPER=true; it is stripped from production builds.
+const DEV_LOGIN_HELPER = import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEV_LOGIN_HELPER === 'true';
+const CREDENTIALS: Array<{ role: Role; email: string; label: string }> = DEV_LOGIN_HELPER ? [
+  { role: 'admin',     email: 'admin@eduguard.edu',         label: 'Administrator'      },
+  { role: 'professor', email: 'j.anderson@eduguard.edu',    label: 'Professor'          },
+  { role: 'ta',        email: 'ta.marcus@eduguard.edu',     label: 'Teaching Assistant' },
+  { role: 'student',   email: 'alice@student.eduguard.edu', label: 'Student'            },
+] : [];
 
 const ROLE_PATHS: Record<Role, string> = {
   admin:     '/admin',
@@ -34,8 +37,8 @@ export function AuthPage() {
   const { login, isLoading, loginError, user } = useAuth();
   const { isDark, toggleTheme } = useTheme();
 
-  const [email,    setEmail]    = useState('admin@eduguard.edu');
-  const [password, setPassword] = useState('1');
+  const [email,    setEmail]    = useState('');
+  const [password, setPassword] = useState('');
   const [role,     setRole]     = useState<Role>('admin');
 
   // Auto-fill email + password when role selector changes
@@ -44,7 +47,7 @@ export function AuthPage() {
     const match = CREDENTIALS.find(c => c.role === r);
     if (match) {
       setEmail(match.email);
-      setPassword(match.password);
+      setPassword('');
     }
   };
 
@@ -173,39 +176,31 @@ export function AuthPage() {
             </button>
           </form>
 
-          {/* Credentials hint */}
-          <div className="mt-6 p-4 rounded-xl bg-neutral-50 dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700">
-            <div className="flex items-center gap-1.5 mb-2.5">
-              <Info className="w-3.5 h-3.5 text-red-500" />
-              <p className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-                Available Accounts (click to fill)
+          {/* Development-only account helper (never rendered in production builds) */}
+          {CREDENTIALS.length > 0 && (
+            <div className="mt-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-900/40">
+              <div className="flex items-center gap-1.5 mb-2.5">
+                <Info className="w-3.5 h-3.5 text-amber-600" />
+                <p className="text-xs font-semibold text-amber-800 dark:text-amber-300">Local development accounts (dev seed only)</p>
+              </div>
+              <div className="space-y-1.5">
+                {CREDENTIALS.map(c => (
+                  <button key={c.role} type="button" onClick={() => { handleRoleChange(c.role); }}
+                    className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/20 transition-colors text-left">
+                    <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">{c.label}</span>
+                    <span className="text-xs text-neutral-500 font-mono">{c.email}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-neutral-500 mt-2.5 pt-2 border-t border-amber-200 dark:border-amber-900/40">
+                Passwords are documented in database/dev-seeds/*.sql — never create these accounts on a shared server.
               </p>
             </div>
-            <div className="space-y-1.5">
-              {CREDENTIALS.map(c => (
-                <button
-                  key={c.role}
-                  type="button"
-                  onClick={() => { handleRoleChange(c.role); }}
-                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors text-left group"
-                >
-                  <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300 group-hover:text-red-600 dark:group-hover:text-red-400 transition-colors">
-                    {c.label}
-                  </span>
-                  <span className="text-xs text-neutral-400 font-mono">
-                    pw: <strong className="text-neutral-600 dark:text-neutral-300">{c.password}</strong>
-                  </span>
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-2.5 pt-2 border-t border-neutral-200 dark:border-neutral-700">
-              Each role has its own password shown above.
-            </p>
-          </div>
+          )}
         </div>
 
         <p className="text-center text-xs text-neutral-400 dark:text-neutral-600 mt-6">
-          © 2025 EduPulse. All rights reserved.
+          © {new Date().getFullYear()} EduPules
         </p>
       </div>
     </div>

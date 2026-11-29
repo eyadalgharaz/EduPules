@@ -74,6 +74,7 @@ export function AdminAnalytics() {
       [d.short_name]: key === 'avg_gpa' ? (d[key] ?? 0) * 25 : (d[key] ?? 0),
     }))
   ));
+  void radarData; // computed for the (unrouted) legacy radar chart; kept for parity
 
   // Build unified radar structure
   const subjects = ['Attendance', 'GPA', 'Pass Rate', 'Engagement'];

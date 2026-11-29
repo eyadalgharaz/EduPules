@@ -1,0 +1,35 @@
+// EduPules — simplified ERD for the seminar (core entities only). Source: database/001_schema.sql
+digraph ERD {
+  graph [rankdir=LR, ordering=out, splines=true, nodesep=0.35, ranksep=0.9, bgcolor="white", pad=0.15, fontname="Arial"];
+  node  [shape=plain, fontname="Arial", fontsize=15];
+  edge  [color="#475569", penwidth=1.6, arrowhead=none, fontname="Arial", fontsize=14, fontcolor="#0B1324"];
+  node [label=""];
+  User [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#0B1324" align="left"><font color="#FFFFFF"><b>USER</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">email · role</font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">hashed password</font></td></tr></table>>];
+  Professor [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#0E9F9A" align="left"><font color="#FFFFFF"><b>PROFESSOR</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">title · department</font></td></tr></table>>];
+  Student [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#0E9F9A" align="left"><font color="#FFFFFF"><b>STUDENT</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">student no. · year</font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">GPA (auto-updated)</font></td></tr></table>>];
+  Advisor [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#0E9F9A" align="left"><font color="#FFFFFF"><b>ADVISOR</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">department · professor</font></td></tr></table>>];
+  Course [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#4F46E5" align="left"><font color="#FFFFFF"><b>COURSE</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">code · name · credits</font></td></tr></table>>];
+  Section [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#4F46E5" align="left"><font color="#FFFFFF"><b>COURSE SECTION</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">course · advisor</font></td></tr></table>>];
+  Enrollment [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#4F46E5" align="left"><font color="#FFFFFF"><b>ENROLLMENT</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">grade · status</font></td></tr></table>>];
+  Attendance [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#4F46E5" align="left"><font color="#FFFFFF"><b>ATTENDANCE</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">date · status</font></td></tr></table>>];
+  Submission [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#4F46E5" align="left"><font color="#FFFFFF"><b>QUIZ SUBMISSION</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">score · percentage</font></td></tr></table>>];
+  Risk [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#E11D48" align="left"><font color="#FFFFFF"><b>RISK ASSESSMENT</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">risk level · probability</font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">recommendations</font></td></tr></table>>];
+  Plan [label=<<table border="1" color="#CBD5E1" cellborder="0" cellspacing="0" cellpadding="6" bgcolor="#FFFFFF"><tr><td bgcolor="#E11D48" align="left"><font color="#FFFFFF"><b>INTERVENTION PLAN</b></font></td></tr><tr><td align="left" cellpadding="5"><font color="#334155">status · priority · deadline</font></td></tr></table>>];
+  User -> Professor [taillabel="1", headlabel="0..1"];
+  User -> Advisor [taillabel="1", headlabel="0..1"];
+  User -> Student [taillabel="1", headlabel="0..1"];
+  Professor -> Advisor [taillabel="1", headlabel="N"];
+  Professor -> Course [taillabel="1", headlabel="N"];
+  Advisor -> Section [taillabel="1", headlabel="N"];
+  Course -> Section [taillabel="1", headlabel="N"];
+  Course -> Enrollment [taillabel="1", headlabel="N"];
+  Course -> Attendance [taillabel="1", headlabel="N"];
+  Student -> Enrollment [taillabel="1", headlabel="N"];
+  Student -> Attendance [taillabel="1", headlabel="N"];
+  Student -> Submission [taillabel="1", headlabel="N"];
+  Student -> Risk [taillabel="1", headlabel="N"];
+  Student -> Plan [taillabel="1", headlabel="N"];
+  {rank=same; Professor; Student;}
+  {rank=same; Advisor; Course;}
+  {rank=same; Section; Enrollment; Attendance; Submission; Risk; Plan;}
+}

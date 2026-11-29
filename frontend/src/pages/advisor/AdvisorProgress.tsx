@@ -1,3 +1,5 @@
+// DATA: Team 2 · AI — see team-handoffs/team-2-ai/OUTPUT/ai-api-contract.yaml
+// Hardcoded arrays moved to tests/fixtures/frontend (dev/test only).
 // src/pages/advisor/AdvisorProgress.tsx
 import { ArrowUpRight, ArrowDownRight, Activity } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
@@ -6,23 +8,20 @@ import { Badge } from '../../components/ui/Badge';
 import { StatCard } from '../../components/ui/StatCard';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 
-const STUDENTS = [
-  { name: 'Ahmed Hassan',    gpa: 3.8, risk: 'Normal'   },
-  { name: 'Fatima Al-Zahra', gpa: 2.1, risk: 'High'     },
-  { name: 'Omar Mahmoud',    gpa: 3.5, risk: 'Low'      },
-  { name: 'Layla Ibrahim',   gpa: 1.7, risk: 'Critical' },
-];
+import { AIViews } from '../../modules/ai/views';
+import type * as VM_ai from '../../modules/ai/viewModels';
+import { useResource, combineResources } from '../../lib/useResource';
+import { PageResource } from '../../components/ui/ResourceState';
 
-const TREND = [
-  { month: 'Sep', improved: 2, stable: 8, declined: 3 },
-  { month: 'Oct', improved: 3, stable: 7, declined: 3 },
-  { month: 'Nov', improved: 5, stable: 6, declined: 2 },
-  { month: 'Dec', improved: 4, stable: 7, declined: 2 },
-];
+// `STUDENTS` — now loaded from Team 2 · AI — GET /api/v1/ai/caseload/progress/students
+
+
+// `TREND` — now loaded from Team 2 · AI — GET /api/v1/ai/caseload/progress/trend
+
 
 const riskVariant: Record<string, any> = { Normal: 'normal', Low: 'low', High: 'high', Critical: 'critical' };
 
-export function AdvisorProgress() {
+function AdvisorProgressView({ STUDENTS, TREND }: { STUDENTS: VM_ai.CaseloadProgressStudent[]; TREND: VM_ai.CaseloadOutcomeTrend[] }) {
   return (
     <div className="space-y-6">
       <div>
@@ -31,9 +30,9 @@ export function AdvisorProgress() {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard title="Improved"  value="7" subtitle="This month"    icon={ArrowUpRight}   color="green" />
-        <StatCard title="Stable"    value="5" subtitle="No change"     icon={Activity}       color="blue"  />
-        <StatCard title="Declined"  value="2" subtitle="Need attention" icon={ArrowDownRight} color="red"   />
+        <StatCard title="Improved"  value={TREND[TREND.length - 1]?.improved ?? '—'} subtitle={TREND[TREND.length - 1]?.month ?? 'Latest period'} icon={ArrowUpRight}   color="green" />
+        <StatCard title="Stable"    value={TREND[TREND.length - 1]?.stable ?? '—'}   subtitle="No change"     icon={Activity}       color="blue"  />
+        <StatCard title="Declined"  value={TREND[TREND.length - 1]?.declined ?? '—'} subtitle="Need attention" icon={ArrowDownRight} color="red"   />
       </div>
 
       <Card title="Monthly Outcome Trend" subtitle="Student outcome distribution per month">
@@ -77,5 +76,18 @@ export function AdvisorProgress() {
         </div>
       </Card>
     </div>
+  );
+}
+
+
+export function AdvisorProgress() {
+  const STUDENTS = useResource(() => AIViews.caseloadProgressStudents(), []);
+  const TREND = useResource(() => AIViews.caseloadOutcomeTrend(), []);
+  const page = combineResources({ STUDENTS, TREND });
+  return (
+    <PageResource resource={page} title="Progress Tracking" subtitle="Student improvement and outcomes over time"
+      emptyTitle="No caseload data yet" renderEmpty>
+      {d => <AdvisorProgressView {...(d as { STUDENTS: VM_ai.CaseloadProgressStudent[]; TREND: VM_ai.CaseloadOutcomeTrend[] })} />}
+    </PageResource>
   );
 }

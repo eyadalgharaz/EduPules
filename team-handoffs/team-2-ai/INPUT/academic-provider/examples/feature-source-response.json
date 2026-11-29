@@ -1,0 +1,152 @@
+{
+  "student": {
+    "id": "00000000-0000-4000-8000-000000000101",
+    "program_id": "00000000-0000-4000-8000-000000000301",
+    "department_id": "00000000-0000-4000-8000-000000000201",
+    "level": 3,
+    "status": "active",
+    "admission_term": "2024-FALL",
+    "is_scholarship": true
+  },
+  "as_of": "2026-11-01T12:00:00Z",
+  "regulation_id": "00000000-0000-4000-8000-00000000f001",
+  "cumulative": {
+    "cgpa": 3.33,
+    "gpa_scale": 4.0,
+    "earned_credits": 29.0,
+    "attempted_credits": 29,
+    "required_credits": 132,
+    "failed_courses_count": 0,
+    "repeated_courses_count": 0,
+    "academic_standing": "good"
+  },
+  "current_semester": {
+    "semester_id": "00000000-0000-4000-8000-000000000501",
+    "semester_code": "2026-FALL",
+    "week_of_term": 9,
+    "enrolled_credits": 9.0,
+    "sections": [
+      {
+        "section_id": "00000000-0000-4000-8000-000000000601",
+        "course_id": "00000000-0000-4000-8000-000000000701",
+        "course_code": "DEV301",
+        "credits": 3,
+        "current_score": 86.0,
+        "graded_weight": 0.4,
+        "is_repeat": false
+      },
+      {
+        "section_id": "00000000-0000-4000-8000-000000000602",
+        "course_id": "00000000-0000-4000-8000-000000000702",
+        "course_code": "DEV302",
+        "credits": 3,
+        "current_score": 90.5,
+        "graded_weight": 0.4,
+        "is_repeat": false
+      },
+      {
+        "section_id": "00000000-0000-4000-8000-000000000603",
+        "course_id": "00000000-0000-4000-8000-000000000703",
+        "course_code": "DEV303",
+        "credits": 3,
+        "current_score": 78.0,
+        "graded_weight": 0.3,
+        "is_repeat": false
+      }
+    ]
+  },
+  "terms": [
+    {
+      "semester_code": "2024-FALL",
+      "gpa": 3.45,
+      "credits_attempted": 8,
+      "credits_earned": 8.0,
+      "failed_count": 0
+    },
+    {
+      "semester_code": "2025-FALL",
+      "gpa": 3.5,
+      "credits_attempted": 6,
+      "credits_earned": 6.0,
+      "failed_count": 0
+    },
+    {
+      "semester_code": "2025-SPRING",
+      "gpa": 3.23,
+      "credits_attempted": 9,
+      "credits_earned": 9.0,
+      "failed_count": 0
+    },
+    {
+      "semester_code": "2026-SPRING",
+      "gpa": 3.15,
+      "credits_attempted": 6,
+      "credits_earned": 6.0,
+      "failed_count": 0
+    }
+  ],
+  "attendance": {
+    "window_days": 30,
+    "sessions_total": 24,
+    "sessions_attended": 23,
+    "sessions_late": 1,
+    "sessions_excused": 0,
+    "consecutive_absences": 0,
+    "weekly_rates": [
+      {
+        "week_start": "2026-09-07",
+        "rate": 1
+      },
+      {
+        "week_start": "2026-09-14",
+        "rate": 1
+      },
+      {
+        "week_start": "2026-09-21",
+        "rate": 0.95
+      },
+      {
+        "week_start": "2026-09-28",
+        "rate": 1
+      },
+      {
+        "week_start": "2026-10-05",
+        "rate": 1
+      },
+      {
+        "week_start": "2026-10-12",
+        "rate": 0.9
+      },
+      {
+        "week_start": "2026-10-19",
+        "rate": 1
+      },
+      {
+        "week_start": "2026-10-26",
+        "rate": 1
+      }
+    ]
+  },
+  "assessments": {
+    "due_count": 8,
+    "submitted_count": 8,
+    "late_count": 0,
+    "quiz_average": 88.5,
+    "recent_scores": [
+      {
+        "graded_at": "2026-10-20T10:00:00Z",
+        "score_pct": 90,
+        "type": "quiz"
+      },
+      {
+        "graded_at": "2026-10-27T10:00:00Z",
+        "score_pct": 87,
+        "type": "assignment"
+      }
+    ]
+  },
+  "engagement": {
+    "logins_per_week": 9,
+    "minutes_per_week": 310
+  }
+}

@@ -162,7 +162,7 @@ def departments(
         """), {"ids": student_ids}).fetchone()
         att_total   = int(att_row.total)   if att_row and att_row.total   else 0
         att_present = int(att_row.present) if att_row and att_row.present else 0
-        att_rate = round((att_present / att_total) * 100, 1) if att_total > 0 else 75.0
+        att_rate = round((att_present / att_total) * 100, 1) if att_total > 0 else None  # no data → null (never fabricate)
 
         # Course IDs enrolled by this department's students
         course_ids_rows = db.execute(text("""
@@ -1408,14 +1408,14 @@ def students_analytics(
         total_att = (
             db.query(func.count(Attendance.id))
             .filter(Attendance.student_id == s.id)
-            .scalar() or 1
+            .scalar() or 0
         )
         present_att = (
             db.query(func.count(Attendance.id))
             .filter(Attendance.student_id == s.id, Attendance.status.in_(["present", "late"]))
             .scalar() or 0
         )
-        att_rate = round((present_att / total_att) * 100, 1)
+        att_rate = round((present_att / total_att) * 100, 1) if total_att else None
         enrolled_courses = (
             db.query(func.count(Enrollment.id))
             .filter(Enrollment.student_id == s.id, Enrollment.status == "active")
@@ -1438,9 +1438,11 @@ def students_analytics(
             "gpa":              s.gpa,
             "attendance_rate":  att_rate,
             "enrolled_courses": enrolled_courses,
-            "risk_level":       latest_risk.risk_level.value if latest_risk and latest_risk.risk_level else "Normal",
-            "risk_score":       latest_risk.probability if latest_risk else 0.0,
-            "risk_trend":       latest_risk.trend if latest_risk else "stable",
+            # null = "not assessed yet" (previously defaulted to "Normal"/0.0, which
+            # misreported unassessed students as low-risk).
+            "risk_level":       latest_risk.risk_level.value if latest_risk and latest_risk.risk_level else None,
+            "risk_score":       latest_risk.probability if latest_risk else None,
+            "risk_trend":       latest_risk.trend if latest_risk else None,
             "has_intervention": active_intervention,
         })
 
@@ -1955,18 +1957,20 @@ def ta_full_dashboard(
         else:
             status = "good"
 
-        lab_grade = round(float(r.lab_grade), 1) if r.lab_grade else 0.0
+        lab_grade = round(float(r.lab_grade), 1) if r.lab_grade is not None else None
 
         students.append({
             "id":          r.id,
             "name":        r.name,
             "studentId":   r.student_number or f"STU-{r.id:04d}",
-            "section":     r.section_name or "Sec 1",
+            "section":     r.section_name,  # null when the student has no assigned section
             "absences":    absences,
             "absencePct":  absence_pct,
             "labGrade":    lab_grade,
-            "quiz1":       round(lab_grade * 0.95, 1),  # derive from grade if no separate quiz table
-            "quiz2":       round(lab_grade * 0.90, 1),
+            # Quiz component scores are owned by Team 1 (grade_components / grade_records).
+            # They were previously invented as labGrade*0.95 / *0.90 — now null until real data exists.
+            "quiz1":       None,
+            "quiz2":       None,
             "status":      status,
             "notes":       "",
         })
@@ -1975,7 +1979,8 @@ def ta_full_dashboard(
     total_students = len(students)
     at_risk        = sum(1 for s in students if s["status"] != "good")
     ban_risk       = sum(1 for s in students if s["status"] == "ban")
-    avg_grade      = round(sum(s["labGrade"] for s in students) / total_students, 1) if total_students else 0.0
+    _graded        = [s["labGrade"] for s in students if s["labGrade"] is not None]
+    avg_grade      = round(sum(_graded) / len(_graded), 1) if _graded else None
 
     # ── At-risk alerts (absence >= 15%) ──────────────────────────────────────
     alerts = [s for s in students if s["absencePct"] >= 15]
@@ -1998,22 +2003,14 @@ def ta_full_dashboard(
 
     week_data = []
     for i, w in enumerate(week_perf, start=1):
-        rate = float(w.rate) if w.rate else 75.0
+        # Only the real aggregate attendance rate is reported. The previous
+        # "sec2 = sec1 - 3" second series was invented and has been removed.
         week_data.append({
-            "week": f"W{i}",
-            "sec1": rate,
-            "sec2": max(60.0, rate - 3.0),
+            "week":       f"W{i}",
+            "week_start": w.week_start.isoformat() if w.week_start else None,
+            "rate":       float(w.rate) if w.rate is not None else None,
         })
-
-    # Fallback if no attendance data
-    if not week_data:
-        week_data = [
-            {"week": "W1", "sec1": 78, "sec2": 74},
-            {"week": "W2", "sec1": 80, "sec2": 76},
-            {"week": "W3", "sec1": 75, "sec2": 78},
-            {"week": "W4", "sec1": 82, "sec2": 80},
-            {"week": "W5", "sec1": 85, "sec2": 79},
-        ]
+    # No hardcoded fallback: an empty list means "no attendance recorded yet".
 
     return {
         "ta_name":        current_user.name,
@@ -2101,33 +2098,15 @@ def ta_sections(
             "id":       str(r.id),
             "name":     r.section_name,
             "course":   f"{r.course_code} – {r.course_name}",
-            "day":      sched.get("day", "Sun/Tue"),
-            "time":     sched.get("time", "09:00"),
-            "room":     r.room or "TBD",
-            "capacity": int(r.max_students) if r.max_students else 30,
+            "day":      sched.get("day"),
+            "time":     sched.get("time"),
+            "room":     r.room,
+            "capacity": int(r.max_students) if r.max_students else None,
             "enrolled": int(r.enrolled)     if r.enrolled     else 0,
         })
 
-    # Fallback: if TA has no sections yet, derive from professor's courses
-    if not sections and ta_row and ta_row.professor_id:
-        courses_rows = db.execute(text("""
-            SELECT c.id, c.code, c.name, c.max_students,
-                (SELECT COUNT(*) FROM enrollments e WHERE e.course_id = c.id AND e.status='active') AS enrolled
-            FROM courses c WHERE c.professor_id = :pid AND c.is_active = TRUE
-            LIMIT 2
-        """), {"pid": ta_row.professor_id}).fetchall()
-        for i, c in enumerate(courses_rows, start=1):
-            sections.append({
-                "id":       f"auto-{c.id}-{i}",
-                "name":     f"Sec {i}",
-                "course":   f"{c.code} – {c.name}",
-                "day":      "Sun/Tue" if i == 1 else "Mon/Wed",
-                "time":     "09:00"   if i == 1 else "11:00",
-                "room":     f"Lab {i + 2}",
-                "capacity": int(c.max_students) if c.max_students else 30,
-                "enrolled": int(c.enrolled)     if c.enrolled     else 0,
-            })
-
+    # No fabricated fallback sections. If the TA has no course_sections rows,
+    # the response is an empty list and the UI shows an empty state.
     return {"sections": sections}
 
 
@@ -2348,7 +2327,7 @@ def ta_report(
         WHERE date >= :week_start AND date < :week_start + INTERVAL '7 days'
     """), {"week_start": week_start}).fetchone()
 
-    att_rate = float(att_this_week.rate) if att_this_week and att_this_week.rate else 87.0
+    att_rate = float(att_this_week.rate) if att_this_week and att_this_week.rate is not None else None
 
     # Problem students (low grades)
     problem_rows = db.execute(text("""
@@ -2386,43 +2365,31 @@ def ta_report(
         LIMIT 4
     """)).fetchall()
 
-    trend = []
-    for i, r in enumerate(trend_rows, start=1):
-        g = float(r.avg_grade) if r.avg_grade else 80.0
-        trend.append({
-            "week": f"W{i}",
-            "sec1": g,
-            "sec2": max(60.0, g - 3.0),
-        })
-
-    if not trend:
-        trend = [
-            {"week": "W7",  "sec1": 88, "sec2": 82},
-            {"week": "W8",  "sec1": 84, "sec2": 80},
-            {"week": "W9",  "sec1": 80, "sec2": 76},
-            {"week": "W10", "sec1": 82, "sec2": 78},
-        ]
-
-    # Weekly numbers for selector
-    s1_att = round(att_rate, 1)
-    s2_att = round(max(60.0, att_rate - 3.0), 1)
+    trend = [
+        {"week": f"W{i}", "avg_grade": float(r.avg_grade) if r.avg_grade is not None else None}
+        for i, r in enumerate(trend_rows, start=1)
+    ]
+    # No hardcoded fallback trend and no invented second-section series.
 
     avg_grade_row = db.execute(text(
         "SELECT ROUND(AVG(grade)::numeric,1) FROM enrollments WHERE grade IS NOT NULL AND status='active'"
-    )).scalar() or 80.0
+    )).scalar()
+    avg_grade_val = float(avg_grade_row) if avg_grade_row is not None else None
 
     return {
         "week_label":       f"Week {10 - weeks_back}",
-        "s1_att":           s1_att,
-        "s2_att":           s2_att,
-        "s1_grade":         float(avg_grade_row),
-        "s2_grade":         round(float(avg_grade_row) - 3.0, 1),
+        "week_start":       week_start.isoformat() if week_start else None,
+        # Aggregate values only. The former per-section "s2_*" values were
+        # invented (s1 - 3) and have been removed. null = no data recorded.
+        "attendance_rate":  round(att_rate, 1) if att_rate is not None else None,
+        "avg_grade":        avg_grade_val,
         "problem_count":    len(problem_students),
         "problem_students": problem_students,
         "trend":            trend,
-        "notes":            f"Auto-generated report for week {10 - weeks_back}. "
-                            f"Overall attendance: {s1_att}%. "
-                            f"{'Some students need attention.' if problem_students else 'All students on track.'}",
+        "notes":            (
+            f"Attendance this week: {round(att_rate, 1)}%. " if att_rate is not None
+            else "No attendance recorded for this week. "
+        ) + ("Some students need attention." if problem_students else "No students below the grade threshold."),
     }
 # ─────────────────────────────────────────────────────────────────────────────
 # ALERT ACTION ENDPOINTS

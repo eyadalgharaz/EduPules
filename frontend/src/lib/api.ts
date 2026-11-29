@@ -1,16 +1,39 @@
 /**
  * frontend/src/lib/api.ts
  * ─────────────────────────────────────────────────────────────────────────────
- * Centralised API client for EduGuard.
- * ENHANCED v4.0:
- *   - Added examAnalytics() → GET /analytics/exam-analytics
- *   - Added systemAlerts()  → GET /analytics/system-alerts
- *   - Added adminOverview() → GET /analytics/admin-overview
- *   - Added AlertsAPI       → Alert action endpoints for AI Alert Center
+ * Low-level HTTP client for EduPules (+ legacy service objects still used by
+ * the Dean pages). New code should import the team-owned service layers in
+ * `src/modules/{academic,ai,platform}` instead of calling paths directly.
+ *
+ * Production rules (see docs/TEAM_INTEGRATION_GUIDE.md):
+ *   • No mock / fixture imports. Fixtures live in tests/fixtures/ only.
+ *   • Failures are thrown as ApiError — never converted into fake success.
  */
 
-const BASE_URL = '/api/v1';
-const TOKEN_KEY = 'eduguard_token';
+export const BASE_URL: string =
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '/api/v1';
+export const TOKEN_KEY = 'eduguard_token';
+
+/** Error thrown for every non-2xx response. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly path: string;
+  readonly method: string;
+  readonly detail: unknown;
+  constructor(message: string, status: number, method: string, path: string, detail?: unknown) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.method = method;
+    this.path = path;
+    this.detail = detail;
+  }
+  /** True when the route itself does not exist yet (contract not implemented). */
+  get isNotImplemented(): boolean {
+    return this.status === 501 || this.status === 405 ||
+      (this.status === 404 && (this.message === 'Not Found' || this.message === 'HTTP 404'));
+  }
+}
 
 // ─── Core fetch helper ────────────────────────────────────────────────────────
 
@@ -19,6 +42,7 @@ export async function apiFetch<T = unknown>(
   options: RequestInit = {},
 ): Promise<T> {
   const token = localStorage.getItem(TOKEN_KEY);
+  const method = (options.method ?? 'GET').toUpperCase();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     ...(options.headers as Record<string, string> ?? {}),
@@ -27,24 +51,35 @@ export async function apiFetch<T = unknown>(
     headers['Authorization'] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+  } catch (networkErr) {
+    throw new ApiError('Cannot reach the EduPules API. Check your connection.', 0, method, path, networkErr);
+  }
 
   if (res.status === 401) {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem('eduguard_user');
-    window.location.href = '/auth';
-    throw new Error('Session expired. Please log in again.');
+    if (!window.location.pathname.startsWith('/auth')) {
+      window.location.href = '/auth';
+    }
+    throw new ApiError('Session expired. Please log in again.', 401, method, path);
   }
 
   if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
+    let detail: unknown = undefined;
+    let message = `HTTP ${res.status}`;
     try {
       const body = await res.json();
-      detail = body.detail ?? body.message ?? detail;
-    } catch { /* ignore */ }
-    throw new Error(detail);
+      detail = body;
+      const d = body?.detail ?? body?.message ?? body?.error?.message;
+      if (typeof d === 'string') message = d;
+    } catch { /* non-JSON body */ }
+    throw new ApiError(message, res.status, method, path, detail);
   }
 
+  if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
 
