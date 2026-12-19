@@ -74,6 +74,11 @@ export const AcademicAPI = {
   sections: {
     /** CONTRACT GET /sections?open=true — sections open for registration */
     openForRegistration: () => apiFetch<T.OpenSection[]>('/sections?open=true'),
+    /** Team1 GET /sections — list sections (optional course_id / semester_id) */
+    list: (p?: { course_id?: string; semester_id?: string }) =>
+      apiFetch<{ items: T.TASection[]; total: number } | T.TASection[]>(`/sections${qs(p)}`).then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
     /** CONTRACT POST /enrollments */
     enroll: (section_id: string | number) => post<T.Enrollment>('/enrollments', { section_id }),
     /** CONTRACT POST /sections */
@@ -179,5 +184,73 @@ export const AcademicAPI = {
     /** CONTRACT POST /academic/reports — returns an export job (Team 3 infra) */
     generate: (template_id: string, params: Record<string, unknown>) =>
       post<{ export_job_id: string }>('/academic/reports', { template_id, params }),
+  },
+
+  // ── Team1 Academic module (new router under /api/v1) ─────────────────────
+  // Additive only — does not replace professor/ta/quizzes/legacy paths above.
+  structure: {
+    listFaculties: () =>
+      apiFetch<{ items: T.Faculty[]; total: number } | T.Faculty[]>('/faculties').then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    createFaculty: (body: Partial<T.Faculty>) => post<T.Faculty>('/faculties', body),
+    listDepartments: (p?: { faculty_id?: string }) =>
+      apiFetch<{ items: T.Department[]; total: number } | T.Department[]>(`/departments${qs(p)}`).then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    createDepartment: (body: Partial<T.Department>) => post<T.Department>('/departments', body),
+    listPrograms: (p?: { department_id?: string }) =>
+      apiFetch<{ items: T.Program[]; total: number } | T.Program[]>(`/programs${qs(p)}`).then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    createProgram: (body: Partial<T.Program>) => post<T.Program>('/programs', body),
+    listAcademicYears: () =>
+      apiFetch<{ items: T.AcademicYear[]; total: number } | T.AcademicYear[]>('/academic-years').then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    createAcademicYear: (body: Partial<T.AcademicYear>) => post<T.AcademicYear>('/academic-years', body),
+    listSemesters: (p?: { academic_year_id?: string }) =>
+      apiFetch<{ items: T.Semester[]; total: number } | T.Semester[]>(`/semesters${qs(p)}`).then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    createSemester: (body: Partial<T.Semester>) => post<T.Semester>('/semesters', body),
+  },
+
+  regulations: {
+    list: () =>
+      apiFetch<{ items: T.AcademicRegulation[]; total: number } | T.AcademicRegulation[]>('/academic/regulations').then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    get: (id: string) => apiFetch<T.AcademicRegulation>(`/academic/regulations/${id}`),
+    create: (body: Partial<T.AcademicRegulation>) => post<T.AcademicRegulation>('/academic/regulations', body),
+  },
+
+  featureSource: {
+    get: (studentId: string) => apiFetch<unknown>(`/academic/feature-sources/${studentId}`),
+    batchGet: (student_ids: string[]) => post<unknown>('/academic/feature-sources:batchGet', { student_ids }),
+  },
+
+  calculations: {
+    contractVersion: () => apiFetch<{ name: string; version: string }>('/academic/calculations/contract'),
+    gpaProjection: (body: {
+      student_id: string;
+      hypothetical: { course_code: string; credits: number; score: number }[];
+      target_cgpa?: number;
+    }) => post<unknown>('/academic/calculations/gpa-projection', body),
+  },
+
+  /** Team1 publish grades helper (section gradebook) */
+  grades: {
+    enterScores: (enrollmentId: string, scores: Record<string, number>) =>
+      post<unknown>(`/enrollments/${enrollmentId}/scores`, { scores }),
+    publish: (sectionId: string) => post<unknown>(`/sections/${sectionId}/publish-grades`, {}),
+  },
+
+  enrollments: {
+    list: (p?: { student_id?: string; section_id?: string }) =>
+      apiFetch<{ items: T.Enrollment[]; total: number } | T.Enrollment[]>(`/enrollments${qs(p)}`).then((d: any) =>
+        Array.isArray(d) ? { items: d, total: d.length } : { items: d.items ?? [], total: d.total ?? 0 },
+      ),
+    create: (body: { student_id: string; section_id: string }) => post<T.Enrollment>('/enrollments', body),
   },
 };

@@ -22,6 +22,7 @@ import { DeanAlerts }       from './pages/dean/DeanAlerts';
 import { DeanReports }      from './pages/dean/DeanReports';
 import { DeanSettings }     from './pages/dean/DeanSettings';
 import { DeanInterventions } from './pages/dean/DeanInterventions';
+import { DeanAcademicStructure } from './pages/dean/DeanAcademicStructure';
 // ── Admin Data Panel (from bundle — DB-powered) ───────────────────────────────
 import { AdminDataPanel }   from './pages/AdminDataPanel';
 
@@ -36,7 +37,7 @@ import { ProfessorAttendance }    from './pages/professor/ProfessorAttendance';
 import { ProfessorCommunication } from './pages/professor/ProfessorCommunication';
 import { TAManagement }           from './pages/professor/TAManagement';
 import { ProfessorReports }       from './pages/professor/ProfessorReports';
-
+import { ProfessorGradebook }     from './pages/professor/ProfessorGradebook';
 // ── Teaching Assistant (+ Advisor merged) ─────────────────────────────────────
 import { TADashboard }     from './pages/ta/TADashboard';
 import { TASections }      from './pages/ta/TASections';
@@ -115,7 +116,7 @@ function App() {
               <Route path="/admin/cmd/reports"     element={<DeanReports />} />
               <Route path="/admin/cmd/interventions" element={<DeanInterventions />}/>
               <Route path="/admin/cmd/dsettings"   element={<DeanSettings />} />
-
+              <Route path="/admin/cmd/structure" element={<DeanAcademicStructure />} />
               {/* ── Admin Data Panel (DB-powered from bundle) ── */}
               <Route path="/admin/data-panel"      element={<AdminDataPanel />} />
 
@@ -130,7 +131,7 @@ function App() {
               <Route path="/professor/communication" element={<ProfessorCommunication />} />
               <Route path="/professor/ta-management" element={<TAManagement />} />
               <Route path="/professor/reports"       element={<ProfessorReports />} />
-
+              <Route path="/professor/gradebook" element={<ProfessorGradebook />} />
               {/* ── Student (FULL) ── */}
               <Route path="/student"                element={<StudentDashboard />} />
               <Route path="/student/progress"       element={<StudentProgress />} />
