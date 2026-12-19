@@ -38,6 +38,7 @@ Fix v2.1.2:
     resolves correctly.
 """
 from app.api.career_roadmap import router as career_roadmap_router
+from app.edupules_academic.router import build_router
 from fastapi import FastAPI, Request, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -297,6 +298,9 @@ app.include_router(risk_router.router,          prefix="/api/v1/ai/attendance", 
 # avg_gpa, attendance_rate, intervention_count), so we mount it there.
 #
 app.include_router(risk_router.router,          prefix="/api/v1/students/stats",   tags=["Students Stats"], dependencies=_JWT)
+
+# ── Team 1: Academic Module ────────────────────────────────────────────────
+app.include_router(build_router(get_principal=get_current_user), prefix="/api/v1")
 
 
 # ── Root ───────────────────────────────────────────────────────────────────
