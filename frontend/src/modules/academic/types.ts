@@ -49,7 +49,7 @@ export interface Assessment { id: Id; title: string; type: 'quiz' | 'midterm' | 
 export interface GradebookRow { student_id: Id; student_name: string; components: Record<string, number | null>; total: number | null; letter: string | null }
 export interface GradeBucket { range: string; count: number }
 export interface OpenSection { id: Id; course_code: string; course_name: string; credits: number; instructor: string | null; schedule: string | null; seats_available: number | null; prerequisites_met: boolean | null }
-export interface Enrollment { id: Id; student_id: Id; section_id: Id; status: string }
+export interface Enrollment { id: Id; student_id: Id; section_id: Id; status: string; final_grade?: number | null }
 export interface SectionCreate { course_id: Id; name: string; schedule?: Record<string, string>; room?: string; capacity?: number; ta_id?: Id }
 
 export interface ProfessorDashboard {
@@ -92,3 +92,52 @@ export interface CourseMaterial { id: Id; title: string; week: number | null; ty
 export interface DepartmentSummary { id?: Id; name: string; code?: string; students?: number; avg_gpa?: number | null; at_risk?: number; attendance_rate?: number | null }
 export interface DocumentRequest { id: Id; category: 'document' | 'administrative'; type: string; status: 'submitted' | 'in_review' | 'approved' | 'rejected' | 'ready'; submitted_at: string; updated_at: string | null; notes: string | null }
 export interface ReportTemplate { id: string; name: string; description: string; formats: Array<'pdf' | 'xlsx' | 'csv'> }
+
+// ── Team1 structure entities (additive; do not redefine existing interfaces) ─
+export interface Faculty {
+  id: string;
+  name: string;
+  code?: string;
+  created_at?: string;
+}
+
+/** Team1 department row from GET /departments (distinct from DepartmentSummary analytics shape) */
+export interface Department {
+  id: string;
+  name: string;
+  code?: string;
+  faculty_id?: string;
+  short_name?: string;
+}
+
+export interface Program {
+  id: string;
+  name: string;
+  code?: string;
+  department_id?: string;
+  degree_level?: string;
+}
+
+export interface AcademicYear {
+  id: string;
+  label: string;
+  start_date?: string;
+  end_date?: string;
+  is_current?: boolean;
+}
+
+export interface Semester {
+  id: string;
+  name: string;
+  academic_year_id?: string;
+  term?: string;
+  is_current?: boolean;
+}
+
+export interface AcademicRegulation {
+  id: string;
+  name: string;
+  program_id?: string;
+  document?: Record<string, unknown>;
+  version?: string;
+}
